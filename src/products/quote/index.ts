@@ -27,6 +27,7 @@ import { customerWelcome, ownerMenu, QUOTE_CHOICE, TEAM_CHOICE, welcomeAsk } fro
 import { declineKind } from "./decline.js";
 import type { EventTickets } from "./tickets/index.js";
 import type { Appointments } from "./appointments/index.js";
+import type { GuestLists } from "./guests/index.js";
 import type { WalkIn, WalkInMode } from "./walkin/index.js";
 import { describeFile, fileKind, MAX_FILE_BYTES, RECENT_ORDER_DAYS, type CustomerFile, type CustomerFileStore, type FileKind } from "./customer-files.js";
 import { PaymentsHeld } from "./paylinks.js";
@@ -158,6 +159,8 @@ export interface QuoteProductOptions {
   tickets?: EventTickets;
   /** Appointment booking for gyms, clinics, salons and coaches (appointments/). */
   appointments?: Appointments;
+  /** Guest list invites, RSVPs and questions for an invited-guest event (guests/). Its chat is all guests'. */
+  guests?: GuestLists;
   /** Files customers send and their order details (QUOTE_CUSTOMER_FILES, migration 0085). Without it, a file is only checked as a payment screenshot. */
   customerFiles?: CustomerFileStore;
   /** The owner app's order board found at one order (e.g. KP-1001), for the Open order button on alerts. */
@@ -233,6 +236,10 @@ export function createQuoteProduct(opts: QuoteProductOptions): QuoteProduct {
       if (opts.ownerWaId && msg.from === opts.ownerWaId) {
         const ownerReply = await ownerCommand(msg, ctx);
         if (ownerReply) return ownerReply;
+      } else if (opts.guests) {
+        // An invited-guest event's chat is all its guests': invites, RSVPs and questions.
+        const guestReply = await opts.guests.customerMessage(msg, { contactId: ctx.contactId, history: ctx.history, canMessageFreely: ctx.canMessageFreely });
+        if (guestReply) return guestReply;
       }
       const venue = await walkInMode();
       if (venue.on) {
@@ -1136,6 +1143,8 @@ export function createQuoteProduct(opts: QuoteProductOptions): QuoteProduct {
    * try the bot like a customer.
    */
   async function ownerCommand(msg: IncomingMessage, ctx: ProductContext): Promise<Reply | null> {
+    const guestReply = opts.guests ? await opts.guests.ownerCommand(msg, ctx) : null;
+    if (guestReply) return guestReply;
     const sheetReply = opts.sheets ? await opts.sheets.ownerCommand(msg) : null;
     if (sheetReply) return sheetReply;
     const catalogueReply = opts.catalogue ? await opts.catalogue.ownerCommand(msg, ctx) : null;
