@@ -53,7 +53,9 @@ describe("guest list panel", () => {
       packages: [{ code: "first-try", name: "First try", guests: 100, priceKobo: 0 }, { code: "p300", name: "Up to 300", guests: 300, priceKobo: 5_000_000 }],
     };
     const html = renderGuests(7, panel);
-    expect(html).toContain("3 on the list · 2 of 100 invites sent · 1 coming (2 people) · 1 can't come · 1 checked in · 1 waiting for the hosts");
+    expect(html).toContain('<span class="g-label">Invites sent</span><span class="g-value">2 / 100</span><span class="g-note">free first try</span>');
+    expect(html).toContain('<span class="g-label">Coming</span><span class="g-value">1</span><span class="g-note">2 people</span>');
+    expect(html).toContain("1 waiting for the hosts");
     expect(html).toContain('<option value="first-try" selected>First try: 100 invites, free</option>');
     expect(html).toContain("Up to 300: 300 invites, ₦50,000");
     expect(guestState(panel)).toBe("3 on the list · 1 coming");

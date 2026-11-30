@@ -86,12 +86,18 @@ export function renderGuests(partnerId: number, panel: GuestPanel | "error"): st
   const listed = panel.guests.filter((g) => g.status === "listed");
   const yes = listed.filter((g) => g.rsvp === "yes");
   const sent = listed.filter((g) => g.invitedAt).length;
+  const asked = panel.guests.filter((g) => g.status === "asked").length;
+  const no = listed.filter((g) => g.rsvp === "no").length;
+  const inside = listed.filter((g) => g.checkedInAt);
   const numbers = e
-    ? `<div class="guest-now"><p class="pk-line">${listed.length} on the list · ${sent} of ${limit} invites sent · ${yes.length} coming (${people(yes)} people) · ${
-        listed.filter((g) => g.rsvp === "no").length
-      } can't come · ${listed.filter((g) => g.checkedInAt).length} checked in${
-        panel.guests.some((g) => g.status === "asked") ? ` · ${panel.guests.filter((g) => g.status === "asked").length} waiting for the hosts` : ""
-      }</p><p class="small"><a href="${base}.csv">Download the guest list with RSVPs (CSV)</a></p></div>`
+    ? `<div class="guest-now"><div class="guest-tiles">${[
+        tile("On the list", String(listed.length), asked ? `${asked} waiting for the hosts` : "guests"),
+        tile("Invites sent", `${sent} / ${limit}`, e.guestLimit === null ? "free first try" : "in their package"),
+        tile("Coming", String(yes.length), `${people(yes)} people`, true),
+        tile("Can't come", String(no), ""),
+        tile("No answer yet", String(sent - yes.length - no), ""),
+        tile("Checked in", String(inside.length), `${people(inside)} people`),
+      ].join("")}</div><a class="guest-csv" href="${base}.csv">Download the guest list with RSVPs (CSV)</a></div>`
     : "";
 
   const details = `<form class="entry" method="post" action="${base}/event">
@@ -162,5 +168,17 @@ export function guestCsv(guests: Guest[]): string {
 }
 
 
-export const GUESTS_CSS = `.part > .guest-now { margin:0 16px 12px; }
+function tile(label: string, value: string, note: string, glow = false): string {
+  return `<div class="g-tile${glow ? " glow" : ""}"><span class="g-label">${esc(label)}</span><span class="g-value">${esc(value)}</span>${note ? `<span class="g-note">${esc(note)}</span>` : ""}</div>`;
+}
+
+export const GUESTS_CSS = `.part > .guest-now { margin:0 12px 14px; display:grid; gap:12px; }
+.guest-tiles { display:grid; grid-template-columns:repeat(auto-fit, minmax(140px, 1fr)); gap:10px; }
+.g-tile { display:grid; gap:4px; align-content:start; padding:14px 16px; border:1px solid var(--line); border-radius:12px; background:var(--bg); }
+.g-tile.glow { border-color:var(--lime); box-shadow:inset 0 0 0 1px var(--limesoft); }
+.g-label { font-size:13px; color:var(--muted); }
+.g-value { font:700 26px/1.1 var(--accent); color:var(--text); }
+.g-tile.glow .g-value { color:var(--lime); }
+.g-note { font-size:13px; color:var(--muted); }
+.guest-csv { justify-self:start; font-size:14px; padding:9px 14px; border:1px solid var(--line2); border-radius:10px; text-decoration:none; color:var(--lime); }
 .package input[type=color] { width:100%; height:46px; padding:4px; border:1px solid var(--line2); border-radius:10px; background:var(--bg); cursor:pointer; }`;
