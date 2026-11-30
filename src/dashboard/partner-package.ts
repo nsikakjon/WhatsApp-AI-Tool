@@ -8,6 +8,8 @@ import { endForm } from "./partner-access.js";
 import { orderPrefix } from "../products/quote/chat-signup.js";
 import { renderOrganisers, type Organiser, type OrganiserInput, type OrganiserLogin } from "./partner-organisers.js";
 import { createSupabaseTicketAdmin, renderTickets, TICKETS_CSS, type TicketAdmin, type TicketRow } from "./partner-tickets.js";
+import { createSupabaseGuestStore, type GuestStore } from "../products/quote/guests/store.js";
+import { GUESTS_CSS, guestState, loadGuestPanel, renderGuests, type GuestPanel } from "./partner-guests.js";
 import { reminderText } from "./partner-reminder.js";
 import { commissionState, loadCommission, renderCommission, type Commission, type CommissionInput } from "./partner-commission.js";
 import type { Partner } from "./partners.js";
@@ -84,6 +86,8 @@ export interface PartnerPackage {
   shop: PartnerShop | null;
   /** Their price list, once a shop is linked. */
   tickets?: TicketRow[] | "error";
+  /** Their guest list event, when guest lists are switched on (QUOTE_GUEST_LISTS). */
+  guests?: GuestPanel | "error";
   links?: PartnerLinks;
   /** Their team's owner app logins; undefined when the owner app is off. */
   organisers?: Organiser[] | "error";
@@ -99,6 +103,8 @@ export interface ShopLinkMaker {
   /** The yarnOga quotes line's number (digits), for keyword chat links. */
   lineNumber?(): Promise<string | null>;
   shop?(businessId: string, name: string): Promise<string>;
+  /** True when guest lists are switched on (QUOTE_GUEST_LISTS), so the guest list part shows. */
+  guestLists?: boolean;
 }
 
 export interface PlanChoice {
@@ -120,6 +126,8 @@ export interface PartnerPackageStore {
   saveShop(partner: Partner, shop: ShopInput): Promise<string | null>;
   /** Their tickets and price list, once a shop is linked. */
   tickets(partner: Partner): TicketAdmin | null;
+  /** Their guest list, once a shop is linked. */
+  guests(partner: Partner): GuestStore | null;
   saveReminder(partner: Partner, reminder: ReminderInput): Promise<void>;
   /** The event's last day (migration 0092), or null for none. */
   saveEnd(partner: Partner, endsOn: string | null): Promise<void>;
@@ -297,7 +305,7 @@ ${
 }
 
 /** The parts of a package, each folded away until opened. */
-export const PACKAGE_PARTS = ["code", "commission", "shop", "organisers", "tickets", "reminder", "ends"] as const;
+export const PACKAGE_PARTS = ["code", "commission", "shop", "organisers", "tickets", "guests", "reminder", "ends"] as const;
 export type PackagePart = (typeof PACKAGE_PARTS)[number];
 
 function part(id: PackagePart, title: string, state: string, body: string, open: boolean): string {
@@ -330,6 +338,7 @@ ${
   shop
     ? `${part("organisers", "Organiser logins", Array.isArray(team) ? `${team.length} made` : "", renderOrganisers(p, team, !shop.ownerWaId), open === "organisers")}
 ${part("tickets", "Tickets and price list", sold === null ? "" : `${sold} sold`, renderTickets(p.id, tickets), open === "tickets")}
+${pkg.guests ? part("guests", "Guest list (weddings and invited events)", guestState(pkg.guests), renderGuests(p.id, pkg.guests), open === "guests") : ""}
 ${part("reminder", "Reminder the day before", reminder, reminderForm(p, shop), open === "reminder")}
 ${part("ends", "When the event ends", p.endsOn ? `last day ${shortDay(p.endsOn)}` : "no last day set", endForm(p, today), open === "ends")}`
     : ""
@@ -365,7 +374,8 @@ export const PACKAGE_CSS = `.package { margin-top:8px; }
 .links { list-style:none; margin:14px 0 0; padding:0; display:grid; gap:8px; }
 .links a { word-break:break-all; }
 .preview { white-space:pre-wrap; margin:0; padding:12px 14px; border-radius:10px; background:var(--bg); border:1px solid var(--line2); color:var(--muted); font-family:inherit; font-size:14px; line-height:1.5; overflow-wrap:anywhere; }
-${TICKETS_CSS}`;
+${TICKETS_CSS}
+${GUESTS_CSS}`;
 
 export function createSupabasePartnerPackageStore(db: SupabaseClient, makeLinks: ShopLinkMaker = {}): PartnerPackageStore {
   const promos = createSupabasePromoAdmin(db);
@@ -449,7 +459,7 @@ export function createSupabasePartnerPackageStore(db: SupabaseClient, makeLinks:
       const shop = p.businessId ? await readShop(p.businessId) : null;
       if (!shop) return { code: p.promoCode ? await readCode(p.promoCode) : null, shop: null, commission: await commission };
       const { whatsappNumber: _number, ...rest } = shop;
-      const [code, tickets, links, organisers] = await Promise.all([
+      const [code, tickets, links, organisers, guests] = await Promise.all([
         p.promoCode ? readCode(p.promoCode) : null,
         createSupabaseTicketAdmin(db, shop.id)
           .rows()
@@ -459,8 +469,11 @@ export function createSupabasePartnerPackageStore(db: SupabaseClient, makeLinks:
           }),
         linksFor(shop),
         makeLinks.login ? readTeam(shop.id).catch((err) => (console.error("Partner's logins failed to load:", err), "error" as const)) : undefined,
+        makeLinks.guestLists
+          ? loadGuestPanel(createSupabaseGuestStore(db, shop.id)).catch((err) => (console.error("Partner's guest list failed to load:", err), "error" as const))
+          : undefined,
       ]);
-      return { code, shop: rest, tickets, links, organisers, commission: await commission };
+      return { code, shop: rest, tickets, links, organisers, guests, commission: await commission };
     },
     async plans() {
       const { data, error } = await db.from("quote_plans").select("code, name, monthly_price_kobo, active, sort_order").order("sort_order");
@@ -499,6 +512,7 @@ export function createSupabasePartnerPackageStore(db: SupabaseClient, makeLinks:
       return null;
     },
     tickets: (p) => (p.businessId ? createSupabaseTicketAdmin(db, p.businessId) : null),
+    guests: (p) => (p.businessId ? createSupabaseGuestStore(db, p.businessId) : null),
     async organiserLogin(p, who) {
       if (!p.businessId || !makeLinks.login) return null;
       const shop = await readShop(p.businessId);

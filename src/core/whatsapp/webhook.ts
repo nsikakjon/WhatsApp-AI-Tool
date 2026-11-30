@@ -6,7 +6,7 @@ import type { Transcriber } from "../voice/transcribe.js";
 import type { UsageMeter } from "../usage.js";
 import type { Product, Reply } from "../product.js";
 import type { OutgoingButtons, OutgoingCarousel, WhatsAppClient } from "./client.js";
-import { canMessageFreely, sendImageAndRecord, sendNotice, type NoticeDeps } from "./outbox.js";
+import { canMessageFreely, sendImageAndRecord, sendLocationAndRecord, sendNotice, type NoticeDeps } from "./outbox.js";
 import { extractFailedDeliveries, extractMessages, extractNumberAccounts, extractOwnerReplies } from "./parse.js";
 import { isPhoneNumber } from "./ids.js";
 import { isValidSignature } from "./signature.js";
@@ -412,6 +412,7 @@ async function sendReply(
     await sendImageAndRecord(deps, to, image, fromNumber);
     log.info(`Sent a picture to ${mask(to)}`);
   }
+  for (const pin of reply.locations ?? []) await sendLocationAndRecord(deps, to, pin, fromNumber);
   const sendButtons = async (buttons: OutgoingButtons) => {
     const sent = await deps.whatsapp.sendButtons(to, buttons, fromNumber);
     await deps.store.recordOutbound(contactId, {

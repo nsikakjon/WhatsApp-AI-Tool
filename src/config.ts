@@ -175,6 +175,14 @@ export interface Config {
    */
   quoteAppointments?: { template?: { name: string; language: string } };
   /**
+   * Guest lists for invited-guest events: personal QR invites, RSVPs and
+   * guests' questions (migration 0100). Only set when QUOTE_GUEST_LISTS is
+   * true; it also needs QUOTE_EVENT_TICKETS for the door screen. `template`
+   * (GUEST_REMINDER_TEMPLATE_NAME) sends the reminders outside WhatsApp's
+   * 24-hour window: {{1}} event, {{2}} when, {{3}} where.
+   */
+  quoteGuestLists?: { template?: { name: string; language: string } };
+  /**
    * Each quote business's public shop page at /shop/<name> (migration 0059). Only set when QUOTE_SHOP is true.
    * `linkBase` is what links shown to people start with: SHOP_LINK_BASE (e.g. https://yarnoga.com/s), else <PUBLIC_URL>/shop.
    */
@@ -648,6 +656,13 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
       ? {
           template: env.APPOINTMENT_REMINDER_TEMPLATE_NAME?.trim()
             ? { name: env.APPOINTMENT_REMINDER_TEMPLATE_NAME.trim(), language: env.APPOINTMENT_REMINDER_TEMPLATE_LANGUAGE?.trim() || "en" }
+            : undefined,
+        }
+      : undefined,
+    quoteGuestLists: /^(true|yes|on|1)$/i.test(env.QUOTE_GUEST_LISTS ?? "")
+      ? {
+          template: env.GUEST_REMINDER_TEMPLATE_NAME?.trim()
+            ? { name: env.GUEST_REMINDER_TEMPLATE_NAME.trim(), language: env.GUEST_REMINDER_TEMPLATE_LANGUAGE?.trim() || "en" }
             : undefined,
         }
       : undefined,

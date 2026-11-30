@@ -4,6 +4,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 // business's door screen:
 //   /ticket/<business>.<ticket>.<sig>   what each ticket's QR code holds
 //   /door/<business>.<sig>              the door screen that checks tickets in
+//   /invite/<business>.<guest>.<sig>    what a guest list invite's QR code holds
 
 const UUID = /^[0-9a-f-]{36}$/;
 
@@ -20,6 +21,7 @@ function matches(secret: string, what: string, sig: string): boolean {
 export interface TicketLinks {
   ticket(businessId: string, ticketId: string): string;
   door(businessId: string): string;
+  invite(businessId: string, guestId: string): string;
 }
 
 export function createTicketLinks(secret: string, publicUrl: string): TicketLinks {
@@ -27,6 +29,7 @@ export function createTicketLinks(secret: string, publicUrl: string): TicketLink
   return {
     ticket: (businessId, ticketId) => `${base}/ticket/${businessId}.${ticketId}.${sign(secret, `ticket:${businessId}:${ticketId}`)}`,
     door: (businessId) => `${base}/door/${businessId}.${sign(secret, `door:${businessId}`)}`,
+    invite: (businessId, guestId) => `${base}/invite/${businessId}.${guestId}.${sign(secret, `invite:${businessId}:${guestId}`)}`,
   };
 }
 
@@ -40,4 +43,10 @@ export function readDoorToken(secret: string, token: string): string | null {
   const [businessId, sig] = token.split(".");
   if (!businessId || !sig || !UUID.test(businessId)) return null;
   return matches(secret, `door:${businessId}`, sig) ? businessId : null;
+}
+
+export function readInviteToken(secret: string, token: string): { businessId: string; guestId: string } | null {
+  const [businessId, guestId, sig] = token.split(".");
+  if (!businessId || !guestId || !sig || !UUID.test(businessId) || !UUID.test(guestId)) return null;
+  return matches(secret, `invite:${businessId}:${guestId}`, sig) ? { businessId, guestId } : null;
 }

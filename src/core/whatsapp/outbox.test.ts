@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { MessageStore } from "../db/store.js";
-import type { OutgoingLink, OutgoingTemplate, WhatsAppClient } from "./client.js";
+import type { OutgoingLink, OutgoingLocation, OutgoingTemplate, WhatsAppClient } from "./client.js";
 import { sendNotice } from "./outbox.js";
 
 const HOUR = 60 * 60 * 1000;
@@ -8,7 +8,7 @@ const HOUR = 60 * 60 * 1000;
 // The owner last wrote to the flyer line an hour ago and to the quotes line two days ago.
 function setup() {
   const lastWrote: Record<string, Date> = { flyer: new Date(Date.now() - HOUR), quotes: new Date(Date.now() - 48 * HOUR) };
-  const sent: Array<{ kind: "text" | "template" | "link"; to: string; from?: string; text?: string; template?: OutgoingTemplate; link?: OutgoingLink }> = [];
+  const sent: Array<{ kind: "text" | "template" | "link" | "location"; to: string; from?: string; text?: string; template?: OutgoingTemplate; link?: OutgoingLink; pin?: OutgoingLocation }> = [];
   const store = {
     upsertContact: async () => "contact-1",
     recordOutbound: async () => {},
@@ -22,6 +22,10 @@ function setup() {
     },
     sendLink: async (to: string, text: string, link: OutgoingLink, from?: string) => {
       sent.push({ kind: "link", to, from, text, link });
+      return { waMessageId: "m", raw: {} };
+    },
+    sendLocation: async (to: string, pin: OutgoingLocation, from?: string) => {
+      sent.push({ kind: "location", to, from, pin });
       return { waMessageId: "m", raw: {} };
     },
     sendTemplate: async (to: string, template: OutgoingTemplate, from?: string) => {
@@ -53,6 +57,17 @@ describe("sendNotice", () => {
     const { store, whatsapp, sent } = setup();
     await sendNotice({ store, whatsapp, noticeTemplate: ownerAlert }, alert, "flyer");
     expect(sent).toEqual([{ kind: "text", to: alert.to, from: "flyer", text: alert.text }]);
+  });
+
+  it("sends map pins after the text inside the 24 hours, and only the template outside them", async () => {
+    const pin = { latitude: 4.9757, longitude: 8.3417, name: "Ceremony: St Mary's Cathedral" };
+    const inside = setup();
+    await sendNotice({ store: inside.store, whatsapp: inside.whatsapp, noticeTemplate: ownerAlert }, { ...alert, locations: [pin] }, "flyer");
+    expect(inside.sent.map((s) => s.kind)).toEqual(["text", "location"]);
+    expect(inside.sent[1]!.pin).toEqual(pin);
+    const outside = setup();
+    await sendNotice({ store: outside.store, whatsapp: outside.whatsapp, noticeTemplate: ownerAlert }, { ...alert, locations: [pin] }, "quotes");
+    expect(outside.sent.map((s) => s.kind)).toEqual(["template"]);
   });
 
   it("checks the default number's 24 hours when no number is named", async () => {

@@ -90,6 +90,10 @@ import { createWalkInLinks } from "./products/quote/walkin/links.js";
 import { createSupabaseWalkInStore } from "./products/quote/walkin/store.js";
 import { createEventTickets, type EventTickets } from "./products/quote/tickets/index.js";
 import { createTicketLinks } from "./products/quote/tickets/links.js";
+import { createGuestLists, type GuestLists } from "./products/quote/guests/index.js";
+import { createSupabaseGuestStore, guestEventsBetween } from "./products/quote/guests/store.js";
+import { createClaudeGuestAnswers } from "./products/quote/guests/answers.js";
+import { createSupabaseAddonAdmin, readPrintExtras } from "./products/quote/guests/print.js";
 import { createSupabaseTicketStore } from "./products/quote/tickets/store.js";
 import { createAppointments, type Appointments } from "./products/quote/appointments/index.js";
 import { createSupabaseAppointmentStore } from "./products/quote/appointments/store.js";
@@ -537,6 +541,43 @@ const ticketsFor = (businessId: string, businessName: string, orderPrefix: strin
       })
     : undefined;
 
+// Guest lists for invited-guest events (QUOTE_GUEST_LISTS, with QUOTE_EVENT_TICKETS for the door screen).
+// Each business's is kept here too, for the reminders.
+const guestsConfig = ticketLinks && config.activeProduct === "quote" ? config.quoteGuestLists : undefined;
+const guestLists = new Map<string, GuestLists>();
+let quotesLineDigits: string | null = null;
+/** The event's chat link for guests: its own number, or the yarnOga quotes line with its keyword typed in. */
+async function guestChatLink(business: QuoteBusiness): Promise<string | null> {
+  if (business.lineKeyword && !business.phoneNumberId && config.quoteChatSignup) {
+    quotesLineDigits ??=
+      (await phoneDetails(fetch, config.whatsapp, config.quoteChatSignup.phoneNumberId, config.whatsapp.accessToken)).displayNumber?.replace(/\D/g, "") || null;
+    return quotesLineDigits ? `https://wa.me/${quotesLineDigits}?text=${encodeURIComponent(business.lineKeyword.toUpperCase())}` : null;
+  }
+  const digits = (await shopNumber(business.id))?.replace(/\D/g, "");
+  return digits ? `https://wa.me/${digits}` : null;
+}
+const guestsFor = (business: QuoteBusiness, multi: NonNullable<typeof quoteBusinesses>) => {
+  if (!guestsConfig || !ticketLinks) return undefined;
+  const lists = createGuestLists({
+    businessId: business.id,
+    store: createSupabaseGuestStore(supabase, business.id),
+    links: ticketLinks,
+    ownerWaId: business.ownerWaId ?? undefined,
+    answers: createClaudeGuestAnswers({
+      apiKey: multi.anthropicApiKey,
+      model: multi.model,
+      onUsage: numberOf(business) ? countAi(numberOf(business)!, multi.model) : undefined,
+    }),
+    chatLink: () => guestChatLink(business),
+    inboxLink: chatLinkFor(business.id),
+    printExtras: () => readPrintExtras(supabase),
+    addons: createSupabaseAddonAdmin(supabase, business.id),
+    reminderTemplate: guestsConfig.template,
+  });
+  guestLists.set(business.id, lists);
+  return lists;
+};
+
 // Appointment booking for gyms, clinics, salons and coaches (QUOTE_APPOINTMENTS).
 // Each business's is kept here too, for the reminders and the morning summary.
 const appointmentsConfig = config.activeProduct === "quote" ? config.quoteAppointments : undefined;
@@ -820,6 +861,7 @@ function businessBot(business: QuoteBusiness, multi: NonNullable<typeof quoteBus
     walkIn: walkInFor(business.id, business.orderPrefix, features.features),
     tickets: ticketsFor(business.id, business.name, business.orderPrefix, business.language ?? "en", features.features, business.currency),
     appointments: appointmentsFor(business.id, business.name, createSupabaseCatalog(supabase, business.id), business.ownerWaId ?? undefined, features.features, business.currency),
+    guests: guestsFor(business, multi),
     plan: createPlanGate({ store: createSupabasePlanStore(supabase, business.id), checkout: planCheckout(planId), alertAt80: config.quoteLimitAlerts }),
     limitAlerts: config.quoteLimitAlerts,
     askYarnogaToCall: callMeFor(business.name),
@@ -1686,6 +1728,7 @@ const app = createApp({
       partners: createSupabasePartnerStore(supabase),
       partnerPackages: createSupabasePartnerPackageStore(supabase, {
         door: ticketLinks ? (id) => ticketLinks.door(id) : undefined,
+        guestLists: Boolean(guestsConfig),
         shop: shopLinks ? (id, name) => shopLinks.link(id, name) : undefined,
         login:
           ownerApp && appUsers
@@ -1914,7 +1957,9 @@ const app = createApp({
         secret: config.whatsapp.appSecret,
         async business(id) {
           const found = await quoteBotFor(id);
-          return found ? { name: found.name, orderPrefix: found.orderPrefix, store: createSupabaseTicketStore(supabase, id) } : null;
+          return found
+            ? { name: found.name, orderPrefix: found.orderPrefix, store: createSupabaseTicketStore(supabase, id), guests: guestsConfig ? createSupabaseGuestStore(supabase, id) : undefined }
+            : null;
         },
       }
     : undefined,
@@ -2217,6 +2262,40 @@ if (appointmentsConfig) {
         }
       } catch (err) {
         console.error(`Appointment booking run failed for ${b.name}:`, err);
+      }
+    }
+  });
+}
+
+// Guest lists (QUOTE_GUEST_LISTS): every 15 minutes, the reminders that are
+// due for events in the next week (a week before and the day before, 10am
+// to 8pm Lagos time), from the event's own chat number. Outside WhatsApp's
+// 24-hour window they go as GUEST_REMINDER_TEMPLATE_NAME, or not at all.
+if (guestsConfig) {
+  runEvery(15 * 60 * 1000, async () => {
+    const at = new Date();
+    const today = lagosDate(at);
+    const weekOut = new Date(Date.parse(`${today}T00:00:00Z`) + 7 * 86_400_000).toISOString().slice(0, 10);
+    let events: string[];
+    try {
+      events = await guestEventsBetween(supabase, today, weekOut);
+    } catch (err) {
+      // Most likely migration 0100 hasn't been run yet.
+      console.error("Guest list reminders failed:", err);
+      return;
+    }
+    for (const id of events) {
+      try {
+        const found = await quoteBotFor(id);
+        const lists = found && guestLists.get(id);
+        if (!found || !lists) continue;
+        const numberId = found.fromNumberId ?? config.whatsapp.phoneNumberId;
+        for (const note of await lists.due(at)) {
+          if (!note.template && !(await canMessageFreely(store, note.to, numberId))) continue;
+          await sendNotice(outbox, note, found.fromNumberId ?? undefined).catch((err) => console.error(`Guest reminder to ...${note.to.slice(-4)} failed:`, err));
+        }
+      } catch (err) {
+        console.error(`Guest list reminders failed for ${id}:`, err);
       }
     }
   });
