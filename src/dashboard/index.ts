@@ -7,6 +7,8 @@ import type { AnalyticsSource } from "./analytics.js";
 import type { ShopCostSource } from "./costs.js";
 import { parseFlyerPlanForm, parseQuotePlanForm, renderPlanEditor, type PlanEditorStore } from "./plans.js";
 import { parseCommissionForm } from "./partner-commission.js";
+import { guestCsv, parseEventForm } from "./partner-guests.js";
+import { parseGuestLines } from "../products/quote/guests/index.js";
 import { ownerNumber, PACKAGE_PARTS, parseCodeForm, parseReminderForm, parseShopForm, renderPackage, type PackagePart, type PartnerPackageStore } from "./partner-package.js";
 import { renderReport, type ReportSource } from "./partner-report.js";
 import { parseOrganiserForm, renderOrganiserLink } from "./partner-organisers.js";
@@ -429,7 +431,9 @@ export function createDashboard(deps: DashboardDeps) {
         return c.redirect(backToPackage(partner.id, await run(partner, await c.req.parseBody(), c), PACKAGE_PARTS.find((part) => part === path.split("/")[3])), 303);
       } catch (err) {
         log.error("Couldn't save a partner package:", err);
-        const migration = path.endsWith("/ends") ? "0092_partner_event_end.sql" : path.endsWith("/commission") ? "0096_partner_commission.sql" : "0089_partner_packages.sql";
+        const migration = path.includes("/guests/")
+          ? "0100_guest_lists.sql"
+          : path.endsWith("/ends") ? "0092_partner_event_end.sql" : path.endsWith("/commission") ? "0096_partner_commission.sql" : "0089_partner_packages.sql";
         const problem = `Couldn't save that just now. If ${migration} hasn't been run yet, run it, then try again.`;
         const id = Number(c.req.param("id"));
         return c.redirect(Number.isSafeInteger(id) && id > 0 ? backToPackage(id, { problem }, PACKAGE_PARTS.find((part) => part === path.split("/")[3])) : backToPartners(problem), 303);
@@ -488,6 +492,49 @@ export function createDashboard(deps: DashboardDeps) {
     if (!p.businessId) return { problem: "Link their shop first." };
     const problem = await ticketsOf(p).remove(c.req.param("variant")!);
     return problem ? { problem } : { saved: "Taken off their price list." };
+  });
+  const guestsOf = (p: Partner) => {
+    const store = deps.partnerPackages!.guests(p);
+    if (!store) throw new Error("No shop linked to this partner.");
+    return store;
+  };
+  packageRoute("/partners/:id/guests/event", async (p, form) => {
+    if (!p.businessId) return { problem: "Link their shop first." };
+    const store = guestsOf(p);
+    const event = parseEventForm(form, (await store.event())?.guestLimit ?? null);
+    if ("problem" in event) return event;
+    await store.saveEvent(event);
+    return { saved: "Event details saved. The bot uses them straight away." };
+  });
+  packageRoute("/partners/:id/guests/list", async (p, form) => {
+    if (!p.businessId) return { problem: "Link their shop first." };
+    const store = guestsOf(p);
+    if (!(await store.event())) return { problem: "Save the event details first." };
+    const { guests, skipped } = parseGuestLines(typeof form.guests === "string" ? form.guests : "");
+    if (!guests.length) return { problem: "No guests found. Put one guest a line: name, WhatsApp number, table, plus-ones." };
+    const { added, updated } = await store.add(guests);
+    const left = skipped.length ? ` Skipped ${skipped.length} line${skipped.length === 1 ? "" : "s"} without a name and number: ${skipped.slice(0, 3).join(" / ").slice(0, 160)}` : "";
+    return { saved: `Added ${added} guest${added === 1 ? "" : "s"}${updated ? `, updated ${updated}` : ""}.${left}` };
+  });
+  packageRoute("/partners/:id/guests/package", async (p, form) => {
+    if (!p.businessId) return { problem: "Link their shop first." };
+    const store = guestsOf(p);
+    const event = await store.event();
+    if (!event) return { problem: "Save the event details first." };
+    const chosen = (await store.packages()).find((pk) => pk.code === form.package);
+    if (!chosen) return { problem: "Pick a package." };
+    const { businessId: _id, ...details } = event;
+    await store.saveEvent({ ...details, guestLimit: chosen.priceKobo === 0 ? null : chosen.guests });
+    return { saved: `${chosen.name} saved: up to ${chosen.guests} invites.` };
+  });
+  app.get("/partners/:id/guests.csv", async (c) => {
+    if (!deps.partnerPackages || !partnersAllowed(c)) return c.text("Not allowed.", 403);
+    const partner = await agreedPartner(c).catch(() => null);
+    const store = partner && deps.partnerPackages.guests(partner);
+    if (!partner || !store) return c.text("Not found", 404);
+    c.header("Cache-Control", "no-store");
+    c.header("Content-Disposition", `attachment; filename="guest-list-${partner.id}.csv"`);
+    return c.body(guestCsv(await store.all()), 200, { "Content-Type": "text/csv; charset=utf-8" });
   });
   packageRoute("/partners/:id/reminder", async (p, form) => {
     if (p.reminderSentAt) return { problem: "The reminder has already gone out." };

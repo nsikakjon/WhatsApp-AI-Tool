@@ -1728,6 +1728,7 @@ const app = createApp({
       partners: createSupabasePartnerStore(supabase),
       partnerPackages: createSupabasePartnerPackageStore(supabase, {
         door: ticketLinks ? (id) => ticketLinks.door(id) : undefined,
+        guestLists: Boolean(guestsConfig),
         shop: shopLinks ? (id, name) => shopLinks.link(id, name) : undefined,
         login:
           ownerApp && appUsers
