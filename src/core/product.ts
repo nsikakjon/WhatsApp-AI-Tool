@@ -1,4 +1,4 @@
-import type { OutgoingAudio, OutgoingButtons, OutgoingCarousel, OutgoingImage, OutgoingLink, OutgoingList, OutgoingTemplate } from "./whatsapp/client.js";
+import type { OutgoingAudio, OutgoingButtons, OutgoingCarousel, OutgoingImage, OutgoingLink, OutgoingList, OutgoingLocation, OutgoingTemplate } from "./whatsapp/client.js";
 import type { IncomingMessage } from "./whatsapp/types.js";
 
 // The contract every product module (echo, quote bot, site reporter, lead
@@ -10,6 +10,8 @@ export interface Reply {
   text: string;
   /** Pictures to send after the text, e.g. a finished flyer. */
   images?: OutgoingImage[];
+  /** Map pins sent after the pictures, e.g. an event's venues. A tap opens directions. */
+  locations?: OutgoingLocation[];
   /** A voice note sent right after the text, e.g. the reply read aloud. */
   audio?: OutgoingAudio;
   /** Cards (a picture, text and buttons each), e.g. products from a catalogue, sent after the pictures. */
@@ -49,6 +51,7 @@ export interface Notice {
   /** A button under the text that opens this page, e.g. the chat in the owner app's inbox. */
   link?: OutgoingLink;
   images?: OutgoingImage[];
+  locations?: OutgoingLocation[];
   buttons?: OutgoingButtons;
   /**
    * Sent instead when the person hasn't messaged us in the last day, since

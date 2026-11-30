@@ -1,6 +1,6 @@
 import type { MessageStore } from "../db/store.js";
 import type { Notice } from "../product.js";
-import type { OutgoingButtons, OutgoingImage, OutgoingLink, OutgoingTemplate, WhatsAppClient } from "./client.js";
+import type { OutgoingButtons, OutgoingImage, OutgoingLink, OutgoingLocation, OutgoingTemplate, WhatsAppClient } from "./client.js";
 
 /**
  * Sends a text that isn't a direct reply (an alert or a scheduled report) and
@@ -60,6 +60,29 @@ export async function sendTemplateAndRecord(
 }
 
 /** Sends a message with buttons that isn't a direct reply and saves it with the recipient's messages. */
+/** Sends a map pin and records it. A pin that can't go is logged: the rest of the message still goes. */
+export async function sendLocationAndRecord(
+  deps: { store: MessageStore; whatsapp: WhatsAppClient },
+  to: string,
+  pin: OutgoingLocation,
+  fromNumberId?: string,
+): Promise<void> {
+  if (!deps.whatsapp.sendLocation) return;
+  try {
+    const contactId = await deps.store.upsertContact(to);
+    const sent = await deps.whatsapp.sendLocation(to, pin, fromNumberId);
+    await deps.store.recordOutbound(contactId, {
+      waMessageId: sent.waMessageId,
+      type: "location",
+      body: [pin.name, pin.address].filter(Boolean).join(", ") || "[map pin]",
+      raw: sent.raw,
+      businessNumberId: fromNumberId,
+    });
+  } catch (err) {
+    console.error(`Couldn't send a map pin to ...${to.slice(-4)}:`, err);
+  }
+}
+
 export async function sendButtonsAndRecord(
   deps: { store: MessageStore; whatsapp: WhatsAppClient },
   to: string,
@@ -131,6 +154,7 @@ export async function sendNotice(deps: NoticeDeps, note: Notice, fromNumberId?: 
   if (note.text && note.link) await sendLinkAndRecord(deps, note.to, note.text, note.link, fromNumberId);
   else if (note.text) await sendAndRecord(deps, note.to, note.text, fromNumberId);
   for (const image of note.images ?? []) await sendImageAndRecord(deps, note.to, image, fromNumberId);
+  for (const pin of note.locations ?? []) await sendLocationAndRecord(deps, note.to, pin, fromNumberId);
   if (note.buttons) await sendButtonsAndRecord(deps, note.to, note.buttons, fromNumberId);
 }
 

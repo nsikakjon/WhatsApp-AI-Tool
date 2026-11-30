@@ -177,6 +177,7 @@ describe("WhatsApp client", () => {
     const buttons = ["picked 1001", "delivered 1001", "failed 1001", "extra"].map((id) => ({ id, title: `${id} with a long title` }));
     await client.sendButtons("2348012345678", { body: "New delivery", buttons });
     await client.sendLocationRequest("2348012345678", "Where should we deliver?");
+    await client.sendLocation("2348012345678", { latitude: 4.9757, longitude: 8.3417, name: "Ceremony: St Mary's Cathedral" });
 
     const [sentButtons, sentRequest] = bodies as Array<{ interactive: Record<string, any> }>;
     expect(sentButtons!.interactive.type).toBe("button");
@@ -187,6 +188,7 @@ describe("WhatsApp client", () => {
       body: { text: "Where should we deliver?" },
       action: { name: "send_location" },
     });
+    expect(bodies[2]).toMatchObject({ type: "location", location: { latitude: 4.9757, longitude: 8.3417, name: "Ceremony: St Mary's Cathedral" } });
   });
 
   it("sends swipe cards as one carousel, and a Share your number request", async () => {

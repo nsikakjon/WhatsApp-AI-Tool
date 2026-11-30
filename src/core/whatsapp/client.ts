@@ -56,6 +56,11 @@ export interface WhatsAppClient {
    * comes back as a contact card. Optional, like sendCarousel.
    */
   sendContactRequest?(to: string, body: string, fromNumberId?: string): Promise<{ waMessageId: string; raw: unknown }>;
+  /**
+   * Sends a map pin. Tapping it in WhatsApp opens the place in the phone's
+   * maps app for directions. Optional, like sendCarousel.
+   */
+  sendLocation?(to: string, location: OutgoingLocation, fromNumberId?: string): Promise<{ waMessageId: string; raw: unknown }>;
   /** Sends a message with one button that opens a web page, e.g. a chat in the owner app's inbox. */
   sendLink(to: string, body: string, link: OutgoingLink, fromNumberId?: string): Promise<{ waMessageId: string; raw: unknown }>;
   /**
@@ -114,6 +119,14 @@ export interface OutgoingCarousel {
    * lines) and one button. Button ids must differ from card to card.
    */
   cards: Array<{ image: OutgoingImage; body: string; button: { id: string; title: string } }>;
+}
+
+export interface OutgoingLocation {
+  latitude: number;
+  longitude: number;
+  /** The place's name, shown above the address, e.g. "Reception: Metropolitan Hall". */
+  name?: string;
+  address?: string;
 }
 
 export interface OutgoingLink {
@@ -382,6 +395,19 @@ export function createWhatsAppClient(opts: WhatsAppClientOptions): WhatsAppClien
         to,
         type: "interactive",
         interactive: { type: "location_request_message", body: { text: cut(body, 1024) }, action: { name: "send_location" } },
+      });
+    },
+
+    async sendLocation(to, location, fromNumberId) {
+      return send(fromNumberId, {
+        to,
+        type: "location",
+        location: {
+          latitude: location.latitude,
+          longitude: location.longitude,
+          ...(location.name ? { name: cut(location.name, 100) } : {}),
+          ...(location.address ? { address: cut(location.address, 200) } : {}),
+        },
       });
     },
 
