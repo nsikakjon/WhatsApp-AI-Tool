@@ -87,11 +87,11 @@ export function renderGuests(partnerId: number, panel: GuestPanel | "error"): st
   const yes = listed.filter((g) => g.rsvp === "yes");
   const sent = listed.filter((g) => g.invitedAt).length;
   const numbers = e
-    ? `<p class="pk-line">${listed.length} on the list · ${sent} of ${limit} invites sent · ${yes.length} coming (${people(yes)} people) · ${
+    ? `<div class="guest-now"><p class="pk-line">${listed.length} on the list · ${sent} of ${limit} invites sent · ${yes.length} coming (${people(yes)} people) · ${
         listed.filter((g) => g.rsvp === "no").length
       } can't come · ${listed.filter((g) => g.checkedInAt).length} checked in${
         panel.guests.some((g) => g.status === "asked") ? ` · ${panel.guests.filter((g) => g.status === "asked").length} waiting for the hosts` : ""
-      }</p><p class="small"><a href="${base}.csv">Download the guest list with RSVPs (CSV)</a></p>`
+      }</p><p class="small"><a href="${base}.csv">Download the guest list with RSVPs (CSV)</a></p></div>`
     : "";
 
   const details = `<form class="entry" method="post" action="${base}/event">
@@ -161,3 +161,6 @@ export function guestCsv(guests: Guest[]): string {
     .join("\n");
 }
 
+
+export const GUESTS_CSS = `.part > .guest-now { margin:0 16px 12px; }
+.package input[type=color] { width:100%; height:46px; padding:4px; border:1px solid var(--line2); border-radius:10px; background:var(--bg); cursor:pointer; }`;

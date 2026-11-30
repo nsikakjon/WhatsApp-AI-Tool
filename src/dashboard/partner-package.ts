@@ -9,7 +9,7 @@ import { orderPrefix } from "../products/quote/chat-signup.js";
 import { renderOrganisers, type Organiser, type OrganiserInput, type OrganiserLogin } from "./partner-organisers.js";
 import { createSupabaseTicketAdmin, renderTickets, TICKETS_CSS, type TicketAdmin, type TicketRow } from "./partner-tickets.js";
 import { createSupabaseGuestStore, type GuestStore } from "../products/quote/guests/store.js";
-import { guestState, loadGuestPanel, renderGuests, type GuestPanel } from "./partner-guests.js";
+import { GUESTS_CSS, guestState, loadGuestPanel, renderGuests, type GuestPanel } from "./partner-guests.js";
 import { reminderText } from "./partner-reminder.js";
 import { commissionState, loadCommission, renderCommission, type Commission, type CommissionInput } from "./partner-commission.js";
 import type { Partner } from "./partners.js";
@@ -374,7 +374,8 @@ export const PACKAGE_CSS = `.package { margin-top:8px; }
 .links { list-style:none; margin:14px 0 0; padding:0; display:grid; gap:8px; }
 .links a { word-break:break-all; }
 .preview { white-space:pre-wrap; margin:0; padding:12px 14px; border-radius:10px; background:var(--bg); border:1px solid var(--line2); color:var(--muted); font-family:inherit; font-size:14px; line-height:1.5; overflow-wrap:anywhere; }
-${TICKETS_CSS}`;
+${TICKETS_CSS}
+${GUESTS_CSS}`;
 
 export function createSupabasePartnerPackageStore(db: SupabaseClient, makeLinks: ShopLinkMaker = {}): PartnerPackageStore {
   const promos = createSupabasePromoAdmin(db);
