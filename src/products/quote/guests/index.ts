@@ -1,6 +1,6 @@
 import { normaliseWaId } from "../../../owner/auth.js";
 import type { HistoryEntry, Notice, Reply } from "../../../core/product.js";
-import type { OutgoingButtons, OutgoingImage, OutgoingList, OutgoingTemplate } from "../../../core/whatsapp/client.js";
+import type { OutgoingButtons, OutgoingImage, OutgoingList, OutgoingLocation, OutgoingTemplate } from "../../../core/whatsapp/client.js";
 import { showWaId } from "../../../core/whatsapp/ids.js";
 import type { IncomingMessage } from "../../../core/whatsapp/types.js";
 import { mapLink } from "../about.js";
@@ -86,6 +86,9 @@ const WAITING = /^(?:waiting|pending|requests?)[.!?]*$/i;
 const PRINT = /^(?:print|prints|print\s*(?:extras|add-?ons)|printing)[.!?]*$/i;
 const DOOR = /^(door|check[\s-]?in|door screen)$/i;
 const HELP = /^(hi|hello|hey|help|menu|start)[.!?]*$/i;
+const MAP = /^(?:(?:send|show)\s+(?:me\s+)?(?:the\s+)?)?(?:map|maps|location|locations|directions?|pins?|venue|venues|address)[.!?]*$/i;
+/** A question about getting there, answered with the map pins as well. */
+const WHERE = /\b(where|location|located|direction|directions|map|address|venue|get there|how do i get)\b/i;
 const ADDONS = /^(?:event\s+)?add-?ons[.!?]*$/i;
 const ADDON = /^add-?on\s+(\d{1,3})\s+(on|off)$/i;
 /** Reminders go out between these Lagos hours. */
@@ -135,7 +138,14 @@ function greetName(name: string): string {
   return /^(mr|mrs|ms|miss|dr|chief|prof|pastor|rev|engr|barr|hon)\b/i.test(name) ? name : name.split(/\s+/)[0]!;
 }
 
-const directions = (v: Venue) => mapLink(v.address ? `${v.place}, ${v.address}` : v.place);
+const directions = (v: Venue) => (v.pin ? `https://www.google.com/maps/search/?api=1&query=${v.pin.lat},${v.pin.lng}` : mapLink(v.address ? `${v.place}, ${v.address}` : v.place));
+
+/** The venues with a map pin, as WhatsApp locations: a tap opens directions in the guest's maps app. */
+function pins(e: GuestEvent): OutgoingLocation[] {
+  return venues(e).flatMap(([name, v]) =>
+    v.pin ? [{ latitude: v.pin.lat, longitude: v.pin.lng, name: name === "Venue" ? v.place : `${name}: ${v.place}`, ...(v.address ? { address: v.address } : {}) }] : [],
+  );
+}
 const admits = (g: Guest) => 1 + g.plusOnes;
 const people = (g: Guest) => 1 + (g.coming ?? 0);
 
@@ -246,11 +256,13 @@ export function createGuestLists(opts: GuestListOptions): GuestLists {
   });
 
   /** The invite, a line about it and the RSVP buttons. */
-  function invite(e: GuestEvent, g: Guest): { text: string; images: OutgoingImage[]; buttons: OutgoingButtons } {
+  function invite(e: GuestEvent, g: Guest): { text: string; images: OutgoingImage[]; locations: OutgoingLocation[]; buttons: OutgoingButtons } {
     const lets = admits(g) === 1 ? "It admits one person." : `It admits ${admits(g)}: you and up to ${g.plusOnes} more.`;
+    const map = pins(e);
     return {
-      text: `Hello ${greetName(g.name)}! You're invited to *${e.title}* by ${e.hosts} on ${dayText(e.eventDate)}.\n\nHere's your personal invite. ${lets} Show its QR code at the door.\n\nAsk me anything about the day: where, what time, what to wear.`,
+      text: `Hello ${greetName(g.name)}! You're invited to *${e.title}* by ${e.hosts} on ${dayText(e.eventDate)}.\n\nHere's your personal invite. ${lets} Show its QR code at the door.${map.length ? ` Tap the map ${map.length === 1 ? "pin" : "pins"} below for directions.` : ""}\n\nAsk me anything about the day: where, what time, what to wear.`,
       images: [inviteImage(e, g)],
+      locations: map,
       buttons: rsvpButtons(e),
     };
   }
@@ -279,7 +291,7 @@ export function createGuestLists(opts: GuestListOptions): GuestLists {
       await opts.store.markInvited(g.id);
     }
     const card = invite(e, g);
-    return { text: card.text, images: card.images, buttons: card.buttons };
+    return card;
   }
 
   function toHosts(text: string, extra: Partial<Notice> = {}): Notice[] {
@@ -288,7 +300,7 @@ export function createGuestLists(opts: GuestListOptions): GuestLists {
 
   async function answerQuestion(e: GuestEvent, g: Guest, text: string, ctx: GuestContext): Promise<Reply> {
     const answer = opts.answers ? await opts.answers.answer({ question: text, history: ctx.history, facts: eventFacts(e, g), hosts: e.hosts }) : null;
-    if (answer?.kind === "answer") return { text: answer.text };
+    if (answer?.kind === "answer") return { text: answer.text, ...(WHERE.test(text) ? { locations: pins(e) } : {}) };
     if (answer?.kind === "rsvp") return rsvp(e, g, answer.answer);
     const link = opts.inboxLink ? { link: { label: "Reply in the app", url: opts.inboxLink(ctx.contactId) } } : {};
     return {
@@ -326,6 +338,7 @@ export function createGuestLists(opts: GuestListOptions): GuestLists {
         : card;
     }
     if (CHANGE_RSVP.test(text)) return { text: "", buttons: rsvpButtons(e) };
+    if (MAP.test(text) && pins(e).length) return { text: `Here's where to go on ${dayText(e.eventDate)}. Tap a pin for directions.`, locations: pins(e) };
     if (!text) return { text: `Thank you! Send *my invite* for your invite, or ask me anything about the day.` };
     return answerQuestion(e, g, text, ctx);
   }
@@ -404,7 +417,7 @@ export function createGuestLists(opts: GuestListOptions): GuestLists {
     if (reply.notify) return { text: `${g.name} (G${number}) is on the list, but all your package's invites have gone out. Ask the yarnOga team for a bigger guest package.` };
     return {
       text: `Done: ${g.name} (G${number}) is on the list and their invite is on its way.`,
-      notify: [{ to: listed.waId, text: reply.text, images: reply.images, buttons: reply.buttons }],
+      notify: [{ to: listed.waId, text: reply.text, images: reply.images, locations: reply.locations, buttons: reply.buttons }],
     };
   }
 
@@ -456,7 +469,8 @@ export function createGuestLists(opts: GuestListOptions): GuestLists {
     const first = e.ceremony ?? e.reception;
     const when = first?.time ? `${dayText(e.eventDate)} at ${clockText(first.time)}` : dayText(e.eventDate);
     const where = first ? [first.place, first.address].filter(Boolean).join(", ") : "the venue on your invite";
-    const places = venues(e).map(([name, v]) => `${name}: ${v.place}${v.time ? `, ${clockText(v.time)}` : ""}\nDirections: ${directions(v)}`);
+    const places = venues(e).map(([name, v]) => `${name}: ${v.place}${v.time ? `, ${clockText(v.time)}` : ""}${v.pin ? "" : `\nDirections: ${directions(v)}`}`);
+    const map = pins(e);
     const unanswered = !g.rsvp;
     const template: OutgoingTemplate | undefined = opts.reminderTemplate ? { ...opts.reminderTemplate, bodyParams: [e.title, when, where] } : undefined;
     return {
@@ -465,10 +479,11 @@ export function createGuestLists(opts: GuestListOptions): GuestLists {
         `Reminder: ${e.title} is ${which === "day" ? "tomorrow" : "next week"}, ${when}.`,
         ...places,
         e.dressCode ? `Dress code: ${e.dressCode}` : null,
-        `Have your invite's QR code ready at the door. Send *my invite* if you can't find it.`,
+        `Have your invite's QR code ready at the door. Send *my invite* if you can't find it.${map.length ? ` Tap the map ${map.length === 1 ? "pin" : "pins"} below for directions.` : ""}`,
       ]
         .filter(Boolean)
         .join("\n\n"),
+      ...(map.length ? { locations: map } : {}),
       ...(unanswered ? { buttons: rsvpButtons(e) } : {}),
       ...(template ? { template } : {}),
     };

@@ -1,5 +1,5 @@
 import { formatNaira } from "../core/money.js";
-import type { Guest, GuestEvent, GuestEventInput, GuestPackage, GuestStore, Venue } from "../products/quote/guests/store.js";
+import type { Guest, GuestEvent, GuestEventInput, GuestPackage, GuestStore, Pin, Venue } from "../products/quote/guests/store.js";
 import { esc } from "./page.js";
 
 // The guest list part of a partner's package on /dashboard/partners, for an
@@ -22,6 +22,32 @@ const field = (form: Record<string, unknown>, name: string, max = 200) => {
   return typeof value === "string" ? value.replace(/\r\n/g, "\n").trim().slice(0, max) : "";
 };
 
+/**
+ * A venue's map pin from what was pasted: the numbers Google Maps shows when
+ * you press and hold a place ("4.9757, 8.3417"), or a full Google Maps link.
+ * Null when empty; "bad" when it can't be read (e.g. a short maps.app.goo.gl
+ * link, which doesn't hold the numbers).
+ */
+export function parsePin(text: string): Pin | null | "bad" {
+  let s = text.trim();
+  try {
+    s = decodeURIComponent(s);
+  } catch {
+    // A stray % in what was pasted: read it as it is.
+  }
+  if (!s) return null;
+  const n = "(-?\\d{1,3}(?:\\.\\d+)?)";
+  const found =
+    s.match(new RegExp(`!3d${n}!4d${n}`)) ??
+    s.match(new RegExp(`[?&](?:q|query|ll|destination|daddr)=(?:loc:)?${n}, ?${n}`)) ??
+    s.match(new RegExp(`@${n},${n}`)) ??
+    s.match(new RegExp(`^${n}°?\\s*[, ]\\s*${n}°?$`));
+  if (!found) return "bad";
+  const lat = Number(found[1]);
+  const lng = Number(found[2]);
+  return Math.abs(lat) <= 90 && Math.abs(lng) <= 180 && (lat !== 0 || lng !== 0) ? { lat, lng } : "bad";
+}
+
 export async function loadGuestPanel(store: GuestStore): Promise<GuestPanel> {
   const [event, packages] = await Promise.all([store.event(), store.packages()]);
   return { event, guests: event ? await store.all() : [], packages };
@@ -38,7 +64,9 @@ export function parseEventForm(form: Record<string, unknown>, guestLimit: number
     const place = field(form, `${prefix}_place`, 120);
     const time = field(form, `${prefix}_time`, 5);
     if (time && !TIME.test(time)) return { problem: "Pick the times from the clock." };
-    return place ? { place, address: field(form, `${prefix}_address`, 200) || null, time: time || null } : null;
+    const pin = parsePin(field(form, `${prefix}_pin`, 2000));
+    if (pin === "bad") return { problem: "Couldn't read the map pin. In Google Maps, press and hold the venue, then copy the numbers it shows (like 4.9757, 8.3417) and paste them here." };
+    return place ? { place, address: field(form, `${prefix}_address`, 200) || null, time: time || null, pin } : null;
   };
   const ceremony = venue("ceremony");
   const reception = venue("reception");
@@ -66,6 +94,8 @@ export function parseEventForm(form: Record<string, unknown>, guestLimit: number
     guestLimit,
   };
 }
+
+const pinText = (v: Venue | null | undefined) => (v?.pin ? `${v.pin.lat}, ${v.pin.lng}` : "");
 
 const people = (gs: Guest[]) => gs.reduce((n, g) => n + 1 + (g.coming ?? 0), 0);
 
@@ -102,7 +132,7 @@ export function renderGuests(partnerId: number, panel: GuestPanel | "error"): st
 
   const details = `<form class="entry" method="post" action="${base}/event">
 <h3>Event details</h3>
-<p class="small wide-all">This is all the bot tells guests. Anything it can't answer from here goes to the hosts instead of a guess. The colours go on every guest's invite.</p>
+<p class="small wide-all">This is all the bot tells guests. Anything it can't answer from here goes to the hosts instead of a guess. The colours go on every guest's invite. For each map pin, press and hold the venue in Google Maps and copy the numbers it shows (or paste a full Google Maps link): guests get the pin on WhatsApp and tap it for directions.</p>
 <label>Who's inviting <input name="hosts" required maxlength="80" value="${v(e?.hosts)}" placeholder="e.g. Ekaette &amp; Bassey"></label>
 <label>Event <input name="title" required maxlength="80" value="${v(e?.title)}" placeholder="e.g. Traditional and White Wedding"></label>
 <label>Day <input type="date" name="event_date" required value="${v(e?.eventDate)}"></label>
@@ -110,9 +140,11 @@ export function renderGuests(partnerId: number, panel: GuestPanel | "error"): st
 <label>Ceremony venue <input name="ceremony_place" maxlength="120" value="${v(e?.ceremony?.place)}" placeholder="e.g. St Mary's Cathedral"></label>
 <label>Ceremony address <input name="ceremony_address" maxlength="200" value="${v(e?.ceremony?.address)}" placeholder="e.g. Calabar Road, Calabar"></label>
 <label>Ceremony starts <input type="time" name="ceremony_time" value="${v(e?.ceremony?.time)}"></label>
+<label>Ceremony map pin <input name="ceremony_pin" maxlength="2000" value="${pinText(e?.ceremony)}" placeholder="e.g. 4.9757, 8.3417"></label>
 <label>Reception venue <input name="reception_place" maxlength="120" value="${v(e?.reception?.place)}" placeholder="e.g. Metropolitan Hall"></label>
 <label>Reception address <input name="reception_address" maxlength="200" value="${v(e?.reception?.address)}"></label>
 <label>Reception starts <input type="time" name="reception_time" value="${v(e?.reception?.time)}"></label>
+<label>Reception map pin <input name="reception_pin" maxlength="2000" value="${pinText(e?.reception)}" placeholder="e.g. 4.9583, 8.3269"></label>
 <label>Invite colour <input type="color" name="colour_main" value="${v(e?.colourMain ?? "#14213d")}"></label>
 <label>Accent colour <input type="color" name="colour_accent" value="${v(e?.colourAccent ?? "#d4af37")}"></label>
 <label>Contact on the day <input name="contact_name" maxlength="80" value="${v(e?.contactName)}" placeholder="e.g. Ime (best man)"></label>

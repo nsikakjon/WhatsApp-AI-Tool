@@ -88,6 +88,12 @@ on conflict (code) do nothing;
 -- a print shop on its own price list. Its owner marks them with "addon 3 on".
 alter table public.quote_products add column if not exists event_addon boolean not null default false;
 
+-- Each venue's map pin, sent to guests as a WhatsApp location they tap for directions.
+alter table public.quote_guest_events add column if not exists ceremony_lat double precision check (ceremony_lat between -90 and 90);
+alter table public.quote_guest_events add column if not exists ceremony_lng double precision check (ceremony_lng between -180 and 180);
+alter table public.quote_guest_events add column if not exists reception_lat double precision check (reception_lat between -90 and 90);
+alter table public.quote_guest_events add column if not exists reception_lng double precision check (reception_lng between -180 and 180);
+
 alter table public.quote_guest_events enable row level security;
 alter table public.quote_guests enable row level security;
 alter table public.guest_list_packages enable row level security;

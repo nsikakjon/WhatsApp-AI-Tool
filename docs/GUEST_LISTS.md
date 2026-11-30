@@ -14,14 +14,16 @@ reminders, and the door team checks them in.
 2. If their number is on the list, they get their personal invite straight
    away, with **Yes, I'll be there** and **Sorry, I can't come** buttons. If
    their invite admits more than one person, they pick how many are coming
-   (Just me, Me + 1, ...).
+   (Just me, Me + 1, ...). Each venue with a map pin comes as a WhatsApp
+   location under the invite: one tap opens directions in their maps app.
 3. They can ask anything: "where is the reception?", "what colour should I
    wear?", "is there parking?". The AI answers only from the event details on
    the dashboard. If those don't say, it tells the guest it has asked the
    hosts, and the hosts get the question with a button to reply in the app.
-   It never guesses a time, place or amount.
+   It never guesses a time, place or amount. A question about where, or just
+   **map** or **directions**, also gets the map pins.
 4. A week before and the day before, guests who haven't said no get a
-   reminder with the venues and map links. Guests who haven't answered get
+   reminder with the venues and their map pins. Guests who haven't answered get
    the Yes/No buttons again.
 5. **my invite** sends their invite again. **change RSVP** lets them change
    their answer.
@@ -70,8 +72,13 @@ in.
    "account owner" ticked, so their number gets the alerts and commands.
 2. Open **Guest list** in the package and fill in the event details: who's
    inviting, the event, the day, the ceremony and reception (venue, address,
-   time), dress code, the two invite colours, the contact on the day, parking,
+   time, map pin), dress code, the two invite colours, the contact on the day, parking,
    gifts and anything else guests may ask. This is all the bot tells guests.
+   For a map pin, open Google Maps, press and hold the venue, and copy the
+   numbers it shows at the top (like `4.9757, 8.3417`), or paste a full
+   Google Maps link. A short `maps.app.goo.gl` link doesn't hold the numbers,
+   so it won't work. Check the pin is on the right building: guests will
+   follow it.
 3. Paste the guest list from their spreadsheet: one guest a line, name,
    WhatsApp number, table or group, plus-ones. Only name and number are needed.
 4. Send the hosts **invite link** (or they send it themselves) to post in

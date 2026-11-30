@@ -6,7 +6,7 @@ export const EVENT: GuestEvent = {
   title: "Traditional and White Wedding",
   hosts: "Ekaette & Bassey",
   eventDate: "2026-12-23",
-  ceremony: { place: "St Mary's Cathedral", address: "Calabar Road, Calabar", time: "10:00" },
+  ceremony: { place: "St Mary's Cathedral", address: "Calabar Road, Calabar", time: "10:00", pin: { lat: 4.9757, lng: 8.3417 } },
   reception: { place: "Metropolitan Hall", address: "Marian Road, Calabar", time: "14:00" },
   dressCode: "Emerald green and gold",
   colourMain: "#0f3d2e",

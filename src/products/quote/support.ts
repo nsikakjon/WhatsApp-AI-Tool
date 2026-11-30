@@ -41,7 +41,7 @@ What the assistant does for the business's customers, day and night:
 - Follows up after orders, asks for ratings and lets customers order again.
 - Books appointments for gyms, clinics, salons and coaches: customers pick a free time, get a reminder, and can move or cancel (Pro plan and up).
 - Sells event tickets, each with a QR code checked at the door.
-- Runs guest lists for weddings, launches and corporate dinners: each guest on the list gets a personal invite with their own QR code on WhatsApp, says yes or no and how many they bring, gets reminders, and has their questions about the day answered from the hosts' details. The door team checks each invite in once, and the hosts see who's coming by table. The first 100 guest invites are free. Printed invite cards, wristbands and table cards can be added from our print partner. Send *book a walkthrough* to plan an event with the team.
+- Runs guest lists for weddings, launches and corporate dinners: each guest on the list gets a personal invite with their own QR code on WhatsApp, says yes or no and how many they bring, gets the venues as WhatsApp map pins to tap for directions, gets reminders, and has their questions about the day answered from the hosts' details. The door team checks each invite in once, and the hosts see who's coming by table. The first 100 guest invites are free. Printed invite cards, wristbands and table cards can be added from our print partner. Send *book a walkthrough* to plan an event with the team.
 - Hands a chat to a person whenever the customer asks, and the owner or staff can take over any chat at any time.
 
 What the owner gets in the yarnOga owner app (on the phone or computer):

@@ -65,6 +65,8 @@ describe("guest lists", () => {
     expect(reply?.text).toContain("It admits 2: you and up to 1 more.");
     expect(reply?.images).toHaveLength(1);
     expect(reply?.buttons?.buttons.map((b) => b.id)).toEqual(["RSVP: yes", "RSVP: no"]);
+    expect(reply?.text).toContain("Tap the map pin below for directions.");
+    expect(reply?.locations).toEqual([{ latitude: 4.9757, longitude: 8.3417, name: "Ceremony: St Mary's Cathedral", address: "Calabar Road, Calabar" }]);
     expect(drawn[0]).toMatchObject({ guestName: "Mr & Mrs Okon Etim", group: "Table 4", admits: 2, code: "G1 · 1001", venues: ["Ceremony · 10am · St Mary's Cathedral", "Reception · 2pm · Metropolitan Hall"] });
     expect(drawn[0]!.qrText).toMatch(/^https:\/\/bot\.example\.com\/invite\//);
     expect(mem.guests[0]!.invitedAt).not.toBeNull();
@@ -97,7 +99,13 @@ describe("guest lists", () => {
     const known = setup();
     await known.mem.store.add([{ name: "Okon", waId: GUEST, group: "Table 4", plusOnes: 1 }]);
     await known.lists.customerMessage(text("hi"), known.ctx);
-    expect((await known.lists.customerMessage(text("where is the reception?"), known.ctx))?.text).toBe("The reception is at Metropolitan Hall.");
+    const where = await known.lists.customerMessage(text("where is the reception?"), known.ctx);
+    expect(where?.text).toBe("The reception is at Metropolitan Hall.");
+    expect(where?.locations).toHaveLength(1);
+    const map = await known.lists.customerMessage(text("Directions"), known.ctx);
+    expect(map?.text).toBe("Here's where to go on Wednesday 23 December 2026. Tap a pin for directions.");
+    expect(map?.locations?.[0]).toMatchObject({ latitude: 4.9757, longitude: 8.3417 });
+    expect(known.asked).toHaveLength(1);
     expect(known.asked[0]!.facts).toContain("Reception: Metropolitan Hall, Marian Road, Calabar, at 2pm.");
     expect(known.asked[0]!.facts).toContain("Their invite admits 2 people (them and up to 1 more).");
 
@@ -200,6 +208,8 @@ describe("guest lists", () => {
     const week = await lists.due(new Date("2026-12-16T11:00:00Z"));
     expect(week.map((n) => n.to)).toEqual([GUEST]);
     expect(week[0]!.text).toContain("Reminder: Traditional and White Wedding is next week, Wednesday 23 December 2026 at 10am.");
+    expect(week[0]!.text).toContain("Reception: Metropolitan Hall, 2pm\nDirections: https://www.google.com/maps/search/");
+    expect(week[0]!.locations).toHaveLength(1);
     expect(await lists.due(new Date("2026-12-17T11:00:00Z"))).toEqual([]);
     const day = await lists.due(new Date("2026-12-22T11:00:00Z"));
     expect(day[0]!.text).toContain("is tomorrow");
@@ -208,7 +218,7 @@ describe("guest lists", () => {
 
   it("puts the event and the guest's own details in what the AI may use", () => {
     const facts = eventFacts(EVENT, null);
-    expect(facts).toContain("Ceremony: St Mary's Cathedral, Calabar Road, Calabar, at 10am. Map: https://www.google.com/maps/search/");
+    expect(facts).toContain("Ceremony: St Mary's Cathedral, Calabar Road, Calabar, at 10am. Map: https://www.google.com/maps/search/?api=1&query=4.9757,8.3417");
     expect(facts).toContain("Parking: Free parking behind the hall.");
     expect(facts).toContain("Contact person for questions on the day: Ime, 0803 000 1111.");
   });

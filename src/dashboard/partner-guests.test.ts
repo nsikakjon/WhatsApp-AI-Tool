@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { EVENT } from "../products/quote/guests/testing.js";
 import type { Guest } from "../products/quote/guests/store.js";
-import { guestCsv, guestState, parseEventForm, renderGuests } from "./partner-guests.js";
+import { guestCsv, guestState, parseEventForm, parsePin, renderGuests } from "./partner-guests.js";
 
 const guest = (n: number, extra: Partial<Guest> = {}): Guest => ({
   id: `g${n}`,
@@ -44,6 +44,21 @@ describe("guest list panel", () => {
     });
     expect(parseEventForm({ ...form, ceremony_place: "" }, null)).toEqual({ problem: "Add at least one venue." });
     expect(parseEventForm({ ...form, colour_main: "green" }, null)).toEqual({ problem: "Pick the invite's colours with the colour boxes." });
+  });
+
+  it("reads a venue's map pin from Google Maps' numbers or a full link", () => {
+    expect(parsePin("")).toBeNull();
+    expect(parsePin("4.9757, 8.3417")).toEqual({ lat: 4.9757, lng: 8.3417 });
+    expect(parsePin("4.9757 8.3417")).toEqual({ lat: 4.9757, lng: 8.3417 });
+    expect(parsePin("https://www.google.com/maps/place/Metropolitan+Hall/@4.95,8.32,17z/data=!3m1!4b1!4m6!3m5!1s0x0:0x0!8m2!3d4.9583!4d8.3269")).toEqual({ lat: 4.9583, lng: 8.3269 });
+    expect(parsePin("https://maps.google.com/?q=4.9583,8.3269")).toEqual({ lat: 4.9583, lng: 8.3269 });
+    expect(parsePin("https://www.google.com/maps/search/?api=1&query=4.9583%2C8.3269")).toEqual({ lat: 4.9583, lng: 8.3269 });
+    expect(parsePin("https://maps.app.goo.gl/AbCd123")).toBe("bad");
+    expect(parsePin("Calabar")).toBe("bad");
+    expect(parsePin("100%, 3")).toBe("bad");
+    const form = { hosts: "A & B", title: "Wedding", event_date: "2026-12-23", ceremony_place: "St Mary's", ceremony_pin: "4.9757, 8.3417" };
+    expect(parseEventForm(form, null)).toMatchObject({ ceremony: { place: "St Mary's", pin: { lat: 4.9757, lng: 8.3417 } } });
+    expect(parseEventForm({ ...form, ceremony_pin: "https://maps.app.goo.gl/x" }, null)).toHaveProperty("problem");
   });
 
   it("shows the numbers so far and the free first try", () => {

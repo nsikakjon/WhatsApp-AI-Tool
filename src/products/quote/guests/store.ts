@@ -10,6 +10,13 @@ export interface Venue {
   address: string | null;
   /** "10:00", or null when not set. */
   time: string | null;
+  /** Its map pin, sent to guests as a WhatsApp location. */
+  pin?: Pin | null;
+}
+
+export interface Pin {
+  lat: number;
+  lng: number;
 }
 
 export interface GuestEvent {
@@ -134,8 +141,10 @@ function toGuest(r: Row): Guest {
 
 const newCode = () => String(randomInt(0, 10_000)).padStart(4, "0");
 const time = (t: unknown) => (t ? String(t).slice(0, 5) : null);
-const venue = (place: unknown, address: unknown, at: unknown): Venue | null =>
-  place ? { place: String(place), address: (address as string | null) ?? null, time: time(at) } : null;
+const venue = (place: unknown, address: unknown, at: unknown, lat: unknown, lng: unknown): Venue | null =>
+  place
+    ? { place: String(place), address: (address as string | null) ?? null, time: time(at), pin: lat != null && lng != null ? { lat: Number(lat), lng: Number(lng) } : null }
+    : null;
 
 export function createSupabaseGuestStore(db: SupabaseClient, businessId: string): GuestStore {
   const fail = (what: string, error: { message: string }) => new Error(`${what} failed: ${error.message}`);
@@ -159,8 +168,8 @@ export function createSupabaseGuestStore(db: SupabaseClient, businessId: string)
         title: data.title,
         hosts: data.hosts,
         eventDate: data.event_date,
-        ceremony: venue(data.ceremony_place, data.ceremony_address, data.ceremony_time),
-        reception: venue(data.reception_place, data.reception_address, data.reception_time),
+        ceremony: venue(data.ceremony_place, data.ceremony_address, data.ceremony_time, data.ceremony_lat, data.ceremony_lng),
+        reception: venue(data.reception_place, data.reception_address, data.reception_time, data.reception_lat, data.reception_lng),
         dressCode: data.dress_code ?? null,
         colourMain: data.colour_main ?? null,
         colourAccent: data.colour_accent ?? null,
@@ -183,9 +192,13 @@ export function createSupabaseGuestStore(db: SupabaseClient, businessId: string)
           ceremony_place: e.ceremony?.place ?? null,
           ceremony_address: e.ceremony?.address ?? null,
           ceremony_time: e.ceremony?.time ?? null,
+          ceremony_lat: e.ceremony?.pin?.lat ?? null,
+          ceremony_lng: e.ceremony?.pin?.lng ?? null,
           reception_place: e.reception?.place ?? null,
           reception_address: e.reception?.address ?? null,
           reception_time: e.reception?.time ?? null,
+          reception_lat: e.reception?.pin?.lat ?? null,
+          reception_lng: e.reception?.pin?.lng ?? null,
           dress_code: e.dressCode,
           colour_main: e.colourMain,
           colour_accent: e.colourAccent,
