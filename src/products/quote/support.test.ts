@@ -31,6 +31,20 @@ describe("yarnOga support", () => {
     expect(list).toContain("• We set it up for you: ₦25,000");
   });
 
+  it("adds the event invite packages from the database, priced once per event", () => {
+    const events = [
+      { name: "First try: 100 guest invites free", guests: 100, priceKobo: 0 },
+      { name: "Up to 300 guest invites", guests: 300, priceKobo: 4_500_000 },
+      { name: "Up to 1,000 guest invites", guests: 1000, priceKobo: 12_000_000 },
+    ];
+    const list = planList(FREE, PAID, [], events);
+    expect(list).toContain("Event invites (once per event):");
+    expect(list).toContain("• First try: 100 guest invites free: free");
+    expect(list).toContain("• Up to 300 guest invites: ₦45,000");
+    expect(list).toContain("• Over 1,000 guest invites: agreed per event");
+    expect(planList(FREE, PAID)).not.toContain("Event invites");
+  });
+
   it("gives the AI what each plan adds but no prices", () => {
     const prompt = buildSupportPrompt(req);
     expect(prompt).toContain("- Pro: delivery and riders");
@@ -51,7 +65,7 @@ describe("yarnOga support", () => {
   });
 
   it("knows a plans question, a walkthrough request and leaving the demo", () => {
-    for (const t of ["plans", "What are your plans?", "how much is yarnOga", "How much does the Pro plan cost?", "pricing"]) expect(asksAboutPlans(t)).toBe(true);
+    for (const t of ["plans", "What are your plans?", "how much is yarnOga", "How much does the Pro plan cost?", "pricing", "How much are event invites?", "guest list price"]) expect(asksAboutPlans(t)).toBe(true);
     for (const t of ["How much for 20 T-shirts?", "price of cupcakes"]) expect(asksAboutPlans(t)).toBe(false);
     expect(asksForWalkthrough("Hi yarnOga, I'd like to book a 20-minute walkthrough for my business.")).toBe(true);
     expect(asksForWalkthrough("Can we schedule a demo call?")).toBe(true);

@@ -1,7 +1,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { formatNaira } from "../../core/money.js";
 import type { HistoryEntry } from "../../core/product.js";
-import type { PlanStore, QuotePlan } from "./plan.js";
+import type { GuestPackage, PlanStore, QuotePlan } from "./plan.js";
 
 // yarnOga customer support on the quotes number (chat-signup.ts). Visitors
 // and signed-up owners can ask what yarnOga does, and the AI answers from the
@@ -30,7 +30,13 @@ export interface SupportWriter {
   answer(req: SupportRequest): Promise<SupportReply | null>;
 }
 
-const FACTS = `yarnOga (run by YarnOga Africa Ventures, a registered Nigerian business based in Lagos, serving businesses across Africa) gives a business a WhatsApp assistant on its own number.
+const FACTS = `yarnOga (run by YarnOga Africa Ventures, a registered Nigerian business based in Lagos, serving businesses across Africa) gives a business a WhatsApp assistant on its own number. It is the back office for WhatsApp: AI runs the work behind the chats from the business's own records.
+
+The products, as named on yarnoga.com:
+- *Orders & payments*: quotes from the business's price list, orders, invoices, pay links, delivery and the order board. Paid monthly by plan.
+- *Event invites*: guest lists for weddings and invited events. Paid once per event, by how many guest invites go out.
+- *Small business*: the same assistant for a shop run from one phone, set up by the owner in this chat, starting on the free plan.
+- Businesses with a team get set up with the yarnOga team after a walkthrough.
 
 What the assistant does for the business's customers, day and night:
 - Answers questions and "how much?" with the business's own price list. Prices are always the owner's, never guessed.
@@ -41,7 +47,7 @@ What the assistant does for the business's customers, day and night:
 - Follows up after orders, asks for ratings and lets customers order again.
 - Books appointments for gyms, clinics, salons and coaches: customers pick a free time, get a reminder, and can move or cancel (Pro plan and up).
 - Sells event tickets, each with a QR code checked at the door.
-- Runs guest lists for weddings, launches and corporate dinners: each guest on the list gets a personal invite with their own QR code on WhatsApp, says yes or no and how many they bring, gets the venues as WhatsApp map pins to tap for directions, gets reminders, and has their questions about the day answered from the hosts' details. The door team checks each invite in once, and the hosts see who's coming by table. The first 100 guest invites are free. Printed invite cards, wristbands and table cards can be added from our print partner. Send *book a walkthrough* to plan an event with the team.
+- Runs guest lists for weddings, launches and corporate dinners: each guest on the list gets a personal invite with their own QR code on WhatsApp, says yes or no and how many they bring, gets the venues as WhatsApp map pins to tap for directions, gets reminders, and has their questions about the day answered from the hosts' details. The door team checks each invite in once, and the hosts see who's coming by table. The first 100 guest invites are free; bigger guest lists are paid packages, and the biggest are agreed per event. An invite counts once however many people it admits. Printed invite cards, wristbands and table cards can be added from our print partner, and a door team to scan invites on the day can be added too. Send *book a walkthrough* to plan an event with the team.
 - Hands a chat to a person whenever the customer asks, and the owner or staff can take over any chat at any time.
 
 What the owner gets in the yarnOga owner app (on the phone or computer):
@@ -59,7 +65,7 @@ Getting started:
 - Send *set it up for me* and the yarnOga team sets it up with them.
 - Send *book a walkthrough* for a 20-minute call where the yarnOga team shows yarnOga with their own products.
 - Tap *See it as a customer* (or send *demo*) to try the yarnOga Demo Shop and see what customers see. Send *exit demo* to come back.
-- Send *plans* to see every plan's price.`;
+- Send *plans* to see every plan's price and the event invite packages.`;
 
 export function buildSupportPrompt(req: SupportRequest): string {
   const who = req.businessName
@@ -140,7 +146,7 @@ export function planFacts(free: QuotePlan | null, paid: QuotePlan[]): string {
 }
 
 /** Every plan with its price from the quote_plans table, as a WhatsApp message. */
-export function planList(free: QuotePlan | null, paid: QuotePlan[], addons: Array<{ name: string; priceKobo: number }> = []): string {
+export function planList(free: QuotePlan | null, paid: QuotePlan[], addons: Array<{ name: string; priceKobo: number }> = [], events: GuestPackage[] = []): string {
   const lines = ["yarnOga plans:"];
   if (free) lines.push(`• ${free.name}: free${free.description ? `. ${capital(free.description)}` : ""}`);
   for (const p of paid) {
@@ -152,15 +158,25 @@ export function planList(free: QuotePlan | null, paid: QuotePlan[], addons: Arra
     lines.push("", "Extras (one-off):");
     for (const a of addons) lines.push(`• ${a.name}: ${formatNaira(a.priceKobo)}`);
   }
+  if (events.length) {
+    lines.push("", "Event invites (once per event):");
+    for (const e of events) lines.push(`• ${e.name}: ${e.priceKobo > 0 ? formatNaira(e.priceKobo) : "free"}`);
+    const most = Math.max(...events.map((e) => e.guests));
+    lines.push(`• Over ${most.toLocaleString("en-NG")} guest invites: agreed per event`, "Printed extras and a door team are extra, only if you want them.");
+  }
   lines.push("", "Every business starts free, with no card. Send *sign up* to start, or *book a walkthrough* for a 20-minute call with the yarnOga team.");
   return lines.join("\n");
 }
 
 /** The plans from the database, or null when they can't be read. */
-export async function readPlans(store: Pick<PlanStore, "plan" | "paidPlans" | "addons">, log: Pick<Console, "error"> = console) {
+export async function readPlans(store: Pick<PlanStore, "plan" | "paidPlans" | "addons" | "guestPackages">, log: Pick<Console, "error"> = console) {
   try {
-    const [free, paid, addons] = await Promise.all([store.plan("free"), store.paidPlans(), store.addons?.() ?? []]);
-    return { free, paid, addons };
+    const events = (store.guestPackages?.() ?? Promise.resolve([])).catch((err) => {
+      log.error("yarnOga support: could not read the event invite packages:", err);
+      return [];
+    });
+    const [free, paid, addons, guestPackages] = await Promise.all([store.plan("free"), store.paidPlans(), store.addons?.() ?? [], events]);
+    return { free, paid, addons, guestPackages };
   } catch (err) {
     log.error("yarnOga support: could not read the plans:", err);
     return null;
@@ -176,7 +192,9 @@ const PLANS = new RegExp(
   "^(plans?|pricing|prices|packages|subscriptions?)$" +
     "|\\b(your|ur|the|yarnoga( s)?|una) (plans?|pricing|packages|subscriptions?|price plans?)\\b" +
     "|\\bhow much (is|does|do|for) (yarnoga|it cost|this cost|the bot|your bot|this bot|the (pro|starter|growth|enterprise) plan|(pro|starter|growth|enterprise))\\b" +
-    "|\\b(pro|starter|growth|enterprise) plan (cost|price)\\b",
+    "|\\b(pro|starter|growth|enterprise) plan (cost|price)\\b" +
+    "|\\bhow much (is|are|for|does|do) (the |an? |your )?(event invites?|guest lists?|wedding invites?)\\b" +
+    "|\\b(event invites?|guest lists?) (cost|costs|price|prices|pricing|packages?)\\b",
 );
 
 export function asksAboutPlans(text: string): boolean {
