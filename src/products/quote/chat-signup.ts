@@ -129,7 +129,7 @@ export interface ChatSignupOptions {
   /** QUOTE_DEMO_SIGNUP_GATE: demo visitors sign up after the delivery question to finish their order. */
   signUpToContinue?: boolean;
   /** yarnOga customer support (support.ts). Off when not given: visitors' questions go to the demo shop. */
-  support?: { writer: SupportWriter; plans: Pick<PlanStore, "plan" | "paidPlans" | "addons"> };
+  support?: { writer: SupportWriter; plans: Pick<PlanStore, "plan" | "paidPlans" | "addons" | "guestPackages"> };
   now?: () => Date;
   fetchSheet?: (link: string) => Promise<string>;
   log?: Pick<Console, "error">;
@@ -634,7 +634,7 @@ export function withChatSignup(next: Product, opts: ChatSignupOptions): Product 
   /** The plans with prices from the quote_plans table, or null when they can't be read. */
   async function plansMessage(): Promise<string | null> {
     const plans = await readPlans(opts.support!.plans, log);
-    return plans && (plans.free || plans.paid.length) ? planList(plans.free, plans.paid, plans.addons) : null;
+    return plans && (plans.free || plans.paid.length) ? planList(plans.free, plans.paid, plans.addons, plans.guestPackages) : null;
   }
 
   /**
@@ -666,7 +666,7 @@ export function withChatSignup(next: Product, opts: ChatSignupOptions): Product 
         return { text: reply.text };
       case "plans": {
         v.unclear = 0;
-        const list = plans && (plans.free || plans.paid.length) ? planList(plans.free, plans.paid, plans.addons) : null;
+        const list = plans && (plans.free || plans.paid.length) ? planList(plans.free, plans.paid, plans.addons, plans.guestPackages) : null;
         return list ? { text: list } : null;
       }
       case "demo":

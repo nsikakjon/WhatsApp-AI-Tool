@@ -37,6 +37,12 @@ export interface QuotePlan {
   description?: string | null;
 }
 
+export interface GuestPackage {
+  name: string;
+  guests: number;
+  priceKobo: number;
+}
+
 export interface PlanStore {
   plan(code: string): Promise<QuotePlan | null>;
   /** Plans the owner can upgrade to, cheapest first. */
@@ -45,6 +51,8 @@ export interface PlanStore {
   ordersConfirmedSince(since: Date): Promise<number>;
   /** Optional one-off extras, e.g. "We set it up for you". */
   addons?(): Promise<Array<{ name: string; priceKobo: number }>>;
+  /** Event invite packages from guest_list_packages, smallest first, priced once per event. */
+  guestPackages?(): Promise<GuestPackage[]>;
   /**
    * The plan code saved on this business's row, or null for none. A paid plan
    * whose time has run out reads as "free".
@@ -378,6 +386,11 @@ export function createSupabasePlanStore(db: SupabaseClient, businessId?: string)
       const { data, error } = await db.from("quote_addons").select("name, price_kobo").eq("active", true).order("sort_order");
       if (error) throw new Error(`addons failed: ${error.message}`);
       return (data ?? []).map((row) => ({ name: row.name as string, priceKobo: Number(row.price_kobo) }));
+    },
+    async guestPackages() {
+      const { data, error } = await db.from("guest_list_packages").select("name, guests, price_kobo").eq("active", true).order("guests");
+      if (error) throw new Error(`guestPackages failed: ${error.message}`);
+      return (data ?? []).map((row) => ({ name: row.name as string, guests: Number(row.guests), priceKobo: Number(row.price_kobo) }));
     },
     async businessPlanCode() {
       return businessId ? readBusinessPlanCode(db, businessId) : null;
