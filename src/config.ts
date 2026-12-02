@@ -414,6 +414,18 @@ export interface Config {
     dailyLimit: number;
   };
   /**
+   * The support chat on yarnoga.com. Only set when SUPPORT_CHAT_ENABLED is
+   * true: otherwise the chat is switched off.
+   */
+  supportChat?: {
+    anthropicApiKey: string;
+    model: string;
+    /** Website addresses allowed to use it. */
+    origins: string[];
+    perVisitorDailyLimit: number;
+    dailyLimit: number;
+  };
+  /**
    * The public sign-up page at /signup where a business connects its WhatsApp
    * number through Meta's pop-up (Embedded Signup). Only set when
    * META_SIGNUP_CONFIG_ID is.
@@ -778,6 +790,18 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
             .filter(Boolean),
           perVisitorDailyLimit: wholeNumber(env, "REPLY_GENERATOR_VISITOR_LIMIT", 5),
           dailyLimit: wholeNumber(env, "REPLY_GENERATOR_DAILY_LIMIT", 200),
+        }
+      : undefined,
+    supportChat: /^(true|yes|on|1)$/i.test(env.SUPPORT_CHAT_ENABLED ?? "")
+      ? {
+          anthropicApiKey: required(env, "ANTHROPIC_API_KEY"),
+          model: env.ANTHROPIC_MODEL || "claude-haiku-5-5",
+          origins: (env.SUPPORT_CHAT_ORIGINS || "https://yarnoga.com,https://www.yarnoga.com")
+            .split(",")
+            .map((o) => o.trim().replace(/\/+$/, ""))
+            .filter(Boolean),
+          perVisitorDailyLimit: wholeNumber(env, "SUPPORT_CHAT_VISITOR_LIMIT", 30),
+          dailyLimit: wholeNumber(env, "SUPPORT_CHAT_DAILY_LIMIT", 1000),
         }
       : undefined,
     signup: env.META_SIGNUP_CONFIG_ID?.trim()

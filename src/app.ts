@@ -4,6 +4,7 @@ import { createWhatsAppWebhook, type WebhookDeps } from "./core/whatsapp/webhook
 import { createDashboard, type DashboardDeps } from "./dashboard/index.js";
 import { createSignup, type SignupDeps } from "./signup/index.js";
 import { createReplyGenerator, type GeneratorDeps } from "./generator/index.js";
+import { createSupportChat, type SupportChatDeps } from "./support-chat/index.js";
 import { createVisitCounter, type VisitCounterDeps } from "./dashboard/visits.js";
 import { createPaymentRoutes, type PaymentRoutesDeps } from "./core/payments/routes.js";
 import { createQuoteSetup, type QuoteSetupDeps } from "./products/quote/setup.js";
@@ -52,6 +53,8 @@ export function createApp(
     processed?: ProcessedCounterDeps;
     /** Oko, Jay's farm and land app at /farm/ (FARM_PASSWORD). */
     farm?: FarmDeps;
+    /** The support chat on yarnoga.com (SUPPORT_CHAT_ENABLED). */
+    supportChat?: SupportChatDeps;
   } = {},
 ) {
   const app = new Hono();
@@ -85,6 +88,9 @@ export function createApp(
 
   // The free reply generator on yarnoga.com; switched off unless REPLY_GENERATOR_ENABLED is set.
   if (generator) app.route("/tools/reply-generator", createReplyGenerator(generator));
+
+  // The support chat on every yarnoga.com page; switched off unless SUPPORT_CHAT_ENABLED is set.
+  if (more.supportChat) app.route("/tools/support-chat", createSupportChat(more.supportChat));
 
   // Where a business connects its WhatsApp number; switched off unless META_SIGNUP_CONFIG_ID is set.
   if (signup) app.route("/signup", createSignup(signup));
