@@ -14,7 +14,7 @@ import type { GuestPackage, PlanStore, QuotePlan } from "./plan.js";
 // ("how much for 20 mugs?"), so they're taken to the Demo Shop, or that it
 // can't tell what they want.
 
-export type SupportReply = { kind: "answer"; text: string } | { kind: "plans" } | { kind: "demo" } | { kind: "unclear" };
+export type SupportReply = { kind: "answer"; text: string } | { kind: "plans" } | { kind: "demo" } | { kind: "unclear" } | { kind: "team" };
 
 export interface SupportRequest {
   question: string;
@@ -23,6 +23,8 @@ export interface SupportRequest {
   plans: string;
   /** Set for an owner who has already signed up. */
   businessName?: string | null;
+  /** The chat on yarnoga.com rather than WhatsApp (src/support-chat). */
+  website?: boolean;
 }
 
 export interface SupportWriter {
@@ -67,11 +69,19 @@ Getting started:
 - Tap *See it as a customer* (or send *demo*) to try the yarnOga Demo Shop and see what customers see. Send *exit demo* to come back.
 - Send *plans* to see every plan's price and the event invite packages.`;
 
+const WEBSITE = `You're in the support chat on the yarnoga.com website. The visitor may want yarnOga for their business, or may already use it and need help.
+- Signing up, the Demo Shop and walkthroughs happen on WhatsApp: where the facts say "send *sign up*" or similar, tell them to tap *Continue on WhatsApp* and send it there.
+- For a problem with their own assistant, number, payments or account, first give any simple check the facts support (for example, that the owner or staff may have taken over the chat), then say the team can look into it.
+- If they want a person, report a problem you can't solve from the facts, or ask about their own account, orders or payments, reply with exactly: TEAM
+- Reply in the language they write in.`;
+
 export function buildSupportPrompt(req: SupportRequest): string {
-  const who = req.businessName
-    ? `You're talking to the owner of ${req.businessName}, who has already signed up. They can send *try* to chat with their own bot, *prices* to change their price list, *connect* to connect their number, and *talk to someone* for the team.`
-    : "You're talking to someone who may want yarnOga for their business.";
-  return `You are yarnOga support on WhatsApp. ${who}
+  const who = req.website
+    ? WEBSITE
+    : req.businessName
+      ? `You're talking to the owner of ${req.businessName}, who has already signed up. They can send *try* to chat with their own bot, *prices* to change their price list, *connect* to connect their number, and *talk to someone* for the team.`
+      : "You're talking to someone who may want yarnOga for their business.";
+  return `You are yarnOga support${req.website ? "" : " on WhatsApp"}. ${who}
 
 Answer only from these facts:
 
@@ -81,7 +91,7 @@ Plans (cheapest first) and what each adds:
 ${req.plans}
 
 Rules:
-- Answer the question in 2 to 4 short sentences of plain, friendly English. WhatsApp formatting only (*bold*), no headings. If it helps, end with one next step (sign up, try the demo, book a walkthrough).
+- Answer the question in 2 to 4 short sentences of plain, friendly ${req.website ? "words" : "English"}. WhatsApp formatting only (*bold*), no headings. If it helps, end with one next step (sign up, try the demo, book a walkthrough).
 - Never write a number that isn't in the facts above: no prices, amounts, percentages, limits, dates or phone numbers. Never say what a plan costs.
 - If they ask what something costs, which plan to pick by price, or about fees, reply with exactly: PLANS
 - If they're writing as a shop's customer, trying to order or asking the price of an item ("how much for 20 T-shirts?", "I want a cake"), reply with exactly: DEMO
@@ -126,6 +136,7 @@ export function createClaudeSupport(opts: {
         if (text.length <= 12 && marker === "PLANS") return { kind: "plans" };
         if (text.length <= 12 && marker === "DEMO") return { kind: "demo" };
         if (text.length <= 12 && marker === "UNCLEAR") return { kind: "unclear" };
+        if (req.website && text.length <= 12 && marker === "TEAM") return { kind: "team" };
         const allowed = new Set(numbersIn(system));
         if (!numbersIn(text).every((n) => allowed.has(n))) {
           log.warn("yarnOga support: dropped an answer with a number the facts don't have.");
