@@ -71,6 +71,8 @@ export interface FlyerSupport {
   store: FlyerSupportStore;
   /** Makes a member's birthday flyer again and sends it to the group's admins. */
   resend?(groupId: string, memberId: string): Promise<{ sent: number; missed: number }>;
+  /** A member's birthday flyer (JPEG) in the group's current design. */
+  preview?(groupId: string, memberId: string): Promise<Uint8Array | null>;
   /** Asks Paystack to send a whole payment back. */
   refund?(reference: string): Promise<void>;
 }
@@ -268,7 +270,7 @@ ${results}
 export function renderFlyerGroup(
   detail: GroupDetail,
   now: Date,
-  options: { resend: boolean; refund: boolean; saved?: string; problem?: string },
+  options: { resend: boolean; refund: boolean; preview?: boolean; saved?: string; problem?: string },
 ): string {
   const g = detail.group;
   const current = currentPlan(g, now);
@@ -279,19 +281,28 @@ export function renderFlyerGroup(
   const untilValue = !trial && current.id !== "free" && g.planUntil ? lagosDateInput(g.planUntil) : "";
   const paid = current.id !== "free" && !trial;
 
+  const flyerLink = (m: SupportMember) =>
+    options.preview
+      ? `<a href="/dashboard/flyers/${encodeURIComponent(g.id)}/flyer/${encodeURIComponent(m.id)}" target="_blank" rel="noopener">See flyer</a>`
+      : "";
+  const actions = options.resend || options.preview;
   const members = detail.members.length
     ? `<div class="scroll"><table class="wide"><thead><tr><th>Member</th><th>Birthday</th><th>Last flyer sent</th>${
-        options.resend ? "<th></th>" : ""
+        actions ? "<th></th>" : ""
       }</tr></thead><tbody>${detail.members
         .map(
           (m) =>
             `<tr><td>${esc(m.name)}${m.hasPhoto ? "" : '<span class="small">No photo yet</span>'}</td><td>${esc(formatMonthDay(m.birthday))}</td><td>${
               m.lastSent ? esc(lagosDate(m.lastSent)) : "Not yet"
             }</td>${
-              options.resend
-                ? `<td class="actions"><form method="post" action="/dashboard/flyers/${encodeURIComponent(g.id)}/resend"><input type="hidden" name="member" value="${esc(
-                    m.id,
-                  )}"><button type="submit" class="link">Send flyer to admins</button></form></td>`
+              actions
+                ? `<td class="actions">${flyerLink(m)}${
+                    options.resend
+                      ? `<form method="post" action="/dashboard/flyers/${encodeURIComponent(g.id)}/resend"><input type="hidden" name="member" value="${esc(
+                          m.id,
+                        )}"><button type="submit" class="link">Send flyer to admins</button></form>`
+                      : ""
+                  }</td>`
                 : ""
             }</tr>`,
         )
@@ -369,6 +380,7 @@ const SUPPORT_CSS = `.lead { margin-top:24px; }
 .glance .value { font-size:clamp(1.25rem,4.5vw,1.6rem); }
 td.actions { white-space:nowrap; }
 td.actions form { display:inline; }
+td.actions a { margin-right:16px; font-size:13px; }
 button.link:hover { color:var(--lime); }
 .payments { min-width:640px; }
 details.refund { margin:0; }

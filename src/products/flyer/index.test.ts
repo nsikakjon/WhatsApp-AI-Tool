@@ -820,6 +820,7 @@ describe("flyer bot: free trial", () => {
     expect(text(made?.flyer)).toContain("birthday:Ada Okafor");
     expect(groups[0]!.trialFlyersLeft).toBe(trial.flyers);
     expect(await bot.remakeBirthday(groups[0]!.id, "gone")).toBeNull();
+    expect(text((await bot.previewBirthday(groups[0]!.id, members[0]!.id)) ?? undefined)).toContain("birthday:Ada Okafor");
   });
 
   it("counts a trial group as the person's one free group", async () => {

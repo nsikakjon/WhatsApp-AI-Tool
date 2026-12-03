@@ -678,6 +678,7 @@ export function createDashboard(deps: DashboardDeps) {
         renderFlyerGroup(detail, clock(), {
           resend: Boolean(deps.flyers.resend),
           refund: Boolean(deps.flyers.refund),
+          preview: Boolean(deps.flyers.preview),
           saved: c.req.query("saved")?.slice(0, 200),
           problem: c.req.query("problem")?.slice(0, 200),
         }),
@@ -685,6 +686,19 @@ export function createDashboard(deps: DashboardDeps) {
     } catch (err) {
       log.error("Flyer group failed to load:", err);
       return c.text("Couldn't read this group from the database just now. Please refresh in a minute.", 500);
+    }
+  });
+
+  app.get("/flyers/:id/flyer/:member", async (c) => {
+    if (!deps.flyers?.preview) return c.notFound();
+    try {
+      const jpeg = await deps.flyers.preview(c.req.param("id"), c.req.param("member"));
+      if (!jpeg) return c.text("That member isn't in this group any more.", 404);
+      c.header("Cache-Control", "no-store");
+      return c.body(jpeg as Uint8Array<ArrayBuffer>, 200, { "Content-Type": "image/jpeg" });
+    } catch (err) {
+      log.error("Couldn't make a flyer preview:", err);
+      return c.text("Couldn't make the flyer just now. Please try again.", 500);
     }
   });
 

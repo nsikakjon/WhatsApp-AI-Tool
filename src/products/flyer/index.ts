@@ -129,6 +129,8 @@ export interface FlyerBot extends Product {
   planPaid: PaidHandler;
   /** Remakes a member's birthday flyer with a fresh wish, for the dashboard's Resend button. Null when the member or group is gone. */
   remakeBirthday(groupId: string, memberId: string): Promise<Omit<BirthdayDelivery, "to"> | null>;
+  /** A member's birthday flyer as the group's design makes it now, without a wish, for the dashboard to show. Null when gone. */
+  previewBirthday(groupId: string, memberId: string): Promise<Uint8Array | null>;
 }
 
 const HELP = `Here's what I can do:
@@ -1754,6 +1756,12 @@ export function createFlyerBot(opts: FlyerBotOptions): FlyerBot {
           text: `💰 Paid: ${payment.waId} paid ${paid} for *${plan.label}* (${monthsText(months!)}) for ${group.name}. Active until ${formatDate(until)}.`,
         })),
       ];
+    },
+
+    async previewBirthday(groupId, memberId) {
+      const group = await opts.store.groupById(groupId);
+      const member = group && (await opts.store.members(groupId)).find((m) => m.id === memberId);
+      return group && member ? birthdayFlyer(member, group) : null;
     },
 
     async remakeBirthday(groupId, memberId) {

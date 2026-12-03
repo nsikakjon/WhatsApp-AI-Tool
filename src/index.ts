@@ -1774,6 +1774,7 @@ const app = createApp({
       flyers: flyerSupport
         ? {
             store: flyerSupport,
+            preview: flyerBot && ((groupId, memberId) => flyerBot.previewBirthday(groupId, memberId)),
             resend: flyerBot && flyerDelivery && birthdayResender(flyerSupport, flyerBot, flyerDelivery),
             refund: paystackConfig
               ? (reference) => createPaystackClient(paystackConfig).refund!(reference, "Refunded from the yarnOga dashboard")

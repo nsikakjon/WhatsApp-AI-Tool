@@ -172,10 +172,11 @@ describe("routes", () => {
   function app(refund?: (reference: string) => Promise<void>) {
     const d = sample();
     const { store, calls } = memoryStore(d);
+    const preview = async (_g: string, member: string) => (member === "m1" ? new Uint8Array([0xff, 0xd8]) : null);
     const dashboard = createDashboard({
       password: "secret",
       stats: { load: async () => sampleStats() },
-      flyers: { store, refund },
+      flyers: { store, refund, preview },
       now: () => NOW,
       log: { error: () => {} },
     });
@@ -188,6 +189,15 @@ describe("routes", () => {
     expect(html).toContain("Class of 2009");
     expect(html).toContain(`/dashboard/flyers/${GROUP_ID}`);
     expect(await (await dashboard.request("/?tab=overview", { headers: auth })).text()).toContain("/dashboard/flyers");
+  });
+
+  it("shows a member's flyer", async () => {
+    const { dashboard } = app();
+    const page = await (await dashboard.request(`/flyers/${GROUP_ID}`, { headers: auth })).text();
+    expect(page).toContain(`/dashboard/flyers/${GROUP_ID}/flyer/m1`);
+    const res = await dashboard.request(`/flyers/${GROUP_ID}/flyer/m1`, { headers: auth });
+    expect(res.headers.get("content-type")).toBe("image/jpeg");
+    expect((await dashboard.request(`/flyers/${GROUP_ID}/flyer/gone`, { headers: auth })).status).toBe(404);
   });
 
   it("changes the plan only from the dashboard itself", async () => {
