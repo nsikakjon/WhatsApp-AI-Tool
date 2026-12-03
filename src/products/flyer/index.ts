@@ -127,6 +127,8 @@ export interface FlyerBot extends Product {
   sendDueBirthdays(now: Date, delivery: BirthdayDeliverer): Promise<void>;
   /** A plan payment went through: moves the group onto the plan and tells the payer and owners. */
   planPaid: PaidHandler;
+  /** Remakes a member's birthday flyer with a fresh wish, for the dashboard's Resend button. Null when the member or group is gone. */
+  remakeBirthday(groupId: string, memberId: string): Promise<Omit<BirthdayDelivery, "to"> | null>;
 }
 
 const HELP = `Here's what I can do:
@@ -1752,6 +1754,20 @@ export function createFlyerBot(opts: FlyerBotOptions): FlyerBot {
           text: `💰 Paid: ${payment.waId} paid ${paid} for *${plan.label}* (${monthsText(months!)}) for ${group.name}. Active until ${formatDate(until)}.`,
         })),
       ];
+    },
+
+    async remakeBirthday(groupId, memberId) {
+      const group = await opts.store.groupById(groupId);
+      const member = group && (await opts.store.members(groupId)).find((m) => m.id === memberId);
+      if (!group || !member) return null;
+      const written = await opts.wishes.write({ name: member.name, groupName: group.name, lang: group.language });
+      return {
+        memberName: member.name,
+        groupName: group.name,
+        flyer: await birthdayFlyer(member, group, written),
+        wish: withCredit(group, written),
+        lang: group.language,
+      };
     },
 
     async sendDueBirthdays(now, delivery) {

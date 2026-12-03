@@ -811,6 +811,17 @@ describe("flyer bot: free trial", () => {
     expect(groups[0]!.trialFlyersLeft).toBe(1);
   });
 
+  it("remakes a birthday flyer for the dashboard without using up trial flyers", async () => {
+    const { bot, groups, members } = await withGroup({ plan: "free", trial, now: () => start });
+    await bot.handle(photo(OWNER, "add Ada Okafor, 14 March"), ctx);
+    const made = await bot.remakeBirthday(groups[0]!.id, members[0]!.id);
+    expect(made).toMatchObject({ memberName: "Ada Okafor", groupName: "Unilag Class of 2010" });
+    expect(made?.wish).toContain("Happy birthday Ada Okafor");
+    expect(text(made?.flyer)).toContain("birthday:Ada Okafor");
+    expect(groups[0]!.trialFlyersLeft).toBe(trial.flyers);
+    expect(await bot.remakeBirthday(groups[0]!.id, "gone")).toBeNull();
+  });
+
   it("counts a trial group as the person's one free group", async () => {
     const { bot } = setup({ openSignup: true, plan: "free", trial, now: () => start });
     await bot.handle(msg(ADMIN, { text: "new group Lekki Crew" }), ctx);
