@@ -195,7 +195,7 @@ const webFetch = (async (url: string) => {
 
 // Groups start on the plan with everything, so these tests are about the features;
 // the "plans" tests below start on Free.
-function setup(opts: { openSignup?: boolean; plan?: string; now?: () => Date; trial?: Trial; payments?: PaymentLinks; planPrices?: PlanPrices } = {}) {
+function setup(opts: { openSignup?: boolean; plan?: string; now?: () => Date; trial?: Trial; payments?: PaymentLinks; planPrices?: PlanPrices; groupPage?: { loginLink(waId: string): Promise<string> } } = {}) {
   const mem = memoryStore(opts.plan);
   const render = {
     birthday: vi.fn(async (input: { name: string; logo?: Uint8Array }) =>
@@ -233,6 +233,7 @@ function setup(opts: { openSignup?: boolean; plan?: string; now?: () => Date; tr
     trial: opts.trial,
     payments: opts.payments,
     planPrices: opts.planPrices,
+    groupPage: opts.groupPage,
   });
   return { bot, render, photos, ...mem };
 }
@@ -299,6 +300,16 @@ describe("flyer bot: setup", () => {
   it("asks for a number when add admin has none and no contact was shared", async () => {
     const { bot } = await withGroup();
     expect((await bot.handle(msg(OWNER, { text: "add admin" }), ctx))?.text).toContain("share their contact");
+  });
+
+  it("sends a link to the My group page on manage, and only mentions it when the page is on", async () => {
+    const { bot } = await withGroup({ groupPage: { loginLink: async (waId) => `https://example.test/group/l/token-for-${waId}` } });
+    const reply = await bot.handle(msg(OWNER, { text: "manage" }), ctx);
+    expect(reply?.text).toContain(`https://example.test/group/l/token-for-${OWNER}`);
+    expect((await bot.handle(msg(OWNER, { text: "help" }), ctx))?.text).toContain("*manage*");
+
+    const off = await withGroup();
+    expect((await off.bot.handle(msg(OWNER, { text: "help" }), ctx))?.text).not.toContain("*manage*");
   });
 
   it("switches between groups", async () => {
