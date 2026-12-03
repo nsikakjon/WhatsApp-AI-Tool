@@ -299,6 +299,12 @@ const CSS = `
 .layer summary .kind { color:var(--dim); font-size:12px; }
 .layer[open] summary { color:var(--lime); }
 .layer .fields { display:grid; gap:8px; margin-top:10px; }
+.layer summary[draggable] { cursor:grab; }
+.layer.above { box-shadow:inset 0 2px var(--lime); } .layer.below { box-shadow:inset 0 -2px var(--lime); }
+form.drop, .stage.drop { outline:2px dashed var(--lime); outline-offset:6px; }
+.keys { display:grid; grid-template-columns:auto 1fr; gap:4px 12px; font-size:13px; color:var(--muted); margin:0; }
+.keys dt { color:var(--text); white-space:nowrap; } .keys dd { margin:0; }
+kbd { font:600 12px/1 var(--accent); background:var(--surface3); border:1px solid var(--line2); border-radius:5px; padding:2px 5px; }
 .row { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
 .btn { font:600 14px/1 var(--accent); background:var(--surface3); color:var(--text); border:1px solid var(--line2); border-radius:10px; padding:11px 16px; cursor:pointer; text-decoration:none; display:inline-block; }
 .btn.go { background:var(--lime); color:var(--limeink); border-color:transparent; }
@@ -358,21 +364,22 @@ ${mine}</section>
 <li><code>{logo}</code> where the group's logo goes, and <code>{background}</code> on artwork a group's own background picture may replace.</li>
 </ul>
 <p>Artwork above the <code>{photo}</code> layer, like a frame, stays on top of the photo. Layer styles (shadows, strokes, glows) on artwork need right-click &gt; Rasterize Layer Style first. From Illustrator: File &gt; Export &gt; Export As &gt; Photoshop (.psd) with Write Layers ticked.</p></div>
-<form class="entry" method="post" action="/dashboard/designs" enctype="multipart/form-data">
-<label class="wide">Photoshop file (.psd)<input type="file" name="file" accept=".psd,image/vnd.adobe.photoshop" required></label>
+<form class="entry" method="post" action="/dashboard/designs" enctype="multipart/form-data" data-drop>
+<label class="wide">Photoshop file (.psd), or drop it here<input type="file" name="file" accept=".psd,image/vnd.adobe.photoshop" required></label>
 <label>Design name<input name="label" maxlength="40" required placeholder="Gold frame"></label>
 <label>French name<input name="label_fr" maxlength="40" placeholder="Cadre doré"></label>
 <button type="submit">Upload and open in the console</button>
 </form></section>
 <section id="fonts"><h2>Fonts</h2>
 <p class="intro">Text spots can use the built-in fonts or any you upload here (.ttf or .otf, with a licence that allows use on a server; Google Fonts are fine). A font in your Photoshop file is matched by name once it's uploaded. Uploaded: ${fonts.length ? esc(fonts.join(", ")) : "none yet"}.</p>
-<form class="entry" method="post" action="/dashboard/designs/fonts" enctype="multipart/form-data">
-<label class="wide">Font file<input type="file" name="font" accept=".ttf,.otf" required></label>
+<form class="entry" method="post" action="/dashboard/designs/fonts" enctype="multipart/form-data" data-drop>
+<label class="wide">Font file, or drop it here<input type="file" name="font" accept=".ttf,.otf" required></label>
 <button type="submit">Upload font</button>
 </form></section>
 <section id="built-in"><h2>Built into the bot</h2>
 <p class="intro">The ${BUILT_IN.length} designs written in code, shown with a sample member. Press Edit to make an editable copy: groups keep the built-in version until you switch the copy on.</p>
-<div class="cards">${BUILT_IN.map((t) => builtInCard(t, edited.has(t.id))).join("")}</div></section>`;
+<div class="cards">${BUILT_IN.map((t) => builtInCard(t, edited.has(t.id))).join("")}</div></section>
+<script>${DROP_JS}</script>`;
   return pageShell({
     title: "yarnOga flyer designs",
     crumb: "Design console",
@@ -412,22 +419,35 @@ ${saved ? `<p class="saved" role="status">Saved.</p>` : ""}
 </div>
 <p class="small">Groups can change the highlight colour with "colour"; anything set to "highlight" follows it.</p>
 <label class="tick"><input id="d-active" type="checkbox"> Switched on: groups can pick it</label>
-<div class="row" style="margin-top:12px"><button class="btn go" id="save" type="button">Save</button><span class="status" id="status" role="status"></span></div>
+<div class="row" style="margin-top:12px"><button class="btn go" id="save" type="button">Save</button><button class="btn small" id="undo" type="button" disabled title="Undo (Ctrl+Z)">Undo</button><button class="btn small" id="redo" type="button" disabled title="Redo (Ctrl+Y)">Redo</button><span class="status" id="status" role="status"></span></div>
 </div>
-<div class="panel"><h3>Layers</h3><p class="small">Top of the list is drawn last (in front). Drag a spot on the picture to move it, or its corner to resize.</p>
+<div class="panel"><h3>Layers</h3><p class="small">Top of the list is in front. Drag a layer's name up or down the list to move it in front or behind. Drag a spot on the picture to move it, or its corner to resize. Drop a photo on the picture to try it.</p>
 <div class="row" style="margin:8px 0"><button class="btn small" type="button" id="add-text">Add text</button><button class="btn small" type="button" id="add-shape">Add shape</button><button class="btn small" type="button" id="add-logo">Add logo spot</button></div>
 <div id="layers"></div></div>
+<div class="panel"><h3>Shortcut keys</h3>
+<dl class="keys">
+<dt><kbd>Ctrl</kbd> <kbd>Z</kbd></dt><dd>Undo</dd>
+<dt><kbd>Ctrl</kbd> <kbd>Y</kbd> or <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>Z</kbd></dt><dd>Redo</dd>
+<dt><kbd>Ctrl</kbd> <kbd>S</kbd></dt><dd>Save</dd>
+<dt>Arrow keys</dt><dd>Move the chosen spot 1 pixel (with <kbd>Shift</kbd>, 10)</dd>
+<dt><kbd>Ctrl</kbd> <kbd>D</kbd></dt><dd>Duplicate the chosen layer</dd>
+<dt><kbd>Delete</kbd></dt><dd>Remove the chosen layer</dd>
+<dt><kbd>]</kbd> and <kbd>[</kbd></dt><dd>Bring forward, send back</dd>
+<dt><kbd>H</kbd></dt><dd>Hide or show the chosen layer</dd>
+<dt><kbd>Esc</kbd></dt><dd>Unchoose</dd>
+</dl>
+<p class="small">On a Mac, use <kbd>Cmd</kbd> for <kbd>Ctrl</kbd>.</p></div>
 <div class="panel"><h3>Photoshop file</h3>
 <div class="row"><a class="btn" href="/dashboard/designs/${esc(design.id)}/design.psd">Download as Photoshop file</a></div>
-<form method="post" action="/dashboard/designs/${esc(design.id)}/version" enctype="multipart/form-data" style="margin-top:12px" class="grid2">
-<label style="grid-column:1/-1">Upload a new version (keeps the fonts, colours and sizes of spots with the same layer names)<input type="file" name="file" accept=".psd" required></label>
+<form method="post" action="/dashboard/designs/${esc(design.id)}/version" enctype="multipart/form-data" style="margin-top:12px" class="grid2" data-drop>
+<label style="grid-column:1/-1">Upload a new version, or drop it here (keeps the fonts, colours and sizes of spots with the same layer names)<input type="file" name="file" accept=".psd" required></label>
 <button class="btn" type="submit">Upload new version</button></form></div>
 <div class="panel" id="delete"><h3>Delete</h3>
 <form method="post" action="/dashboard/designs/${esc(design.id)}/delete" class="row"><label class="tick"><input type="checkbox" name="confirm"> Yes, delete ${esc(design.label)}</label><button class="btn" type="submit">Delete design</button></form>
 <p class="small">${builtIn ? "Groups go back to the built-in version." : "Groups using it go back to the default design."}</p></div>
 </div></div>
 <script id="design-data" type="application/json">${data}</script>
-<script>${EDITOR_JS}</script>`;
+<script>${DROP_JS}${EDITOR_JS}</script>`;
   return pageShell({
     title: `${design.label} · flyer design`,
     crumb: "Design console",
@@ -439,6 +459,34 @@ ${saved ? `<p class="saved" role="status">Saved.</p>` : ""}
   });
 }
 
+// Drop a file on an upload form instead of picking it, and never let a file
+// dropped elsewhere open in the tab (and lose unsaved work).
+const DROP_JS = String.raw`
+(() => {
+  const files = (e) => e.dataTransfer && e.dataTransfer.types.includes('Files');
+  addEventListener('dragover', (e) => { if (files(e)) e.preventDefault(); });
+  addEventListener('drop', (e) => { if (files(e)) e.preventDefault(); });
+  document.querySelectorAll('form[data-drop]').forEach((form) => {
+    const input = form.querySelector('input[type=file]');
+    const label = form.querySelector('input[name=label]');
+    input.addEventListener('change', () => {
+      const f = input.files[0];
+      if (f && label && !label.value) label.value = f.name.replace(/\.[^.]+$/, '').replace(/[\d_-]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40);
+    });
+    form.addEventListener('dragover', (e) => { if (files(e)) { e.preventDefault(); form.classList.add('drop'); } });
+    form.addEventListener('dragleave', (e) => { if (!form.contains(e.relatedTarget)) form.classList.remove('drop'); });
+    form.addEventListener('drop', (e) => {
+      form.classList.remove('drop');
+      const f = e.dataTransfer.files[0];
+      if (!f) return;
+      e.preventDefault();
+      const t = new DataTransfer(); t.items.add(f); input.files = t.files;
+      input.dispatchEvent(new Event('change'));
+    });
+  });
+})();
+`;
+
 // The console's own script: keeps the layers in memory, redraws the preview
 // on the server after each change, and saves the whole design at once.
 const EDITOR_JS = String.raw`
@@ -447,10 +495,41 @@ const EDITOR_JS = String.raw`
   const doc = D.doc;
   const $ = (id) => document.getElementById(id);
   const stage = $('stage'), img = $('preview'), list = $('layers'), status = $('status');
-  let selected = null, dirty = false, timer = null, inflight = null;
+  let selected = null, dirty = false, timer = null, inflight = null, dragging = false;
 
-  $('d-label').value = D.label; $('d-labelFr').value = D.labelFr; $('d-plan').value = D.plan;
-  $('d-accent').value = doc.accent; $('d-active').checked = D.active;
+  function showDesign() {
+    $('d-label').value = D.label; $('d-labelFr').value = D.labelFr; $('d-plan').value = D.plan;
+    $('d-accent').value = doc.accent; $('d-active').checked = D.active;
+  }
+  showDesign();
+
+  // Undo and redo: a snapshot of the design after each change, with quick
+  // runs of changes (typing, nudging) counted as one.
+  const snap = () => JSON.stringify({ doc, label: D.label, labelFr: D.labelFr, plan: D.plan, active: D.active });
+  const past = [], future = [];
+  let current = snap(), saved = current, recordTimer = null;
+  function record() {
+    clearTimeout(recordTimer);
+    const s = snap();
+    if (s === current) return;
+    past.push(current); if (past.length > 200) past.shift();
+    current = s; future.length = 0; buttons();
+  }
+  function step(from, to) {
+    record();
+    if (!from.length) return;
+    to.push(current); current = from.pop();
+    const s = JSON.parse(current);
+    for (const k of Object.keys(doc)) delete doc[k];
+    Object.assign(doc, s.doc);
+    D.label = s.label; D.labelFr = s.labelFr; D.plan = s.plan; D.active = s.active;
+    showDesign();
+    if (!doc.layers.some(l => l.id === selected)) selected = null;
+    build(); touch(true, false);
+    if (current === saved) { dirty = false; status.textContent = 'Back to the saved version'; }
+  }
+  const undo = () => step(past, future), redo = () => step(future, past);
+  function buttons() { $('undo').disabled = !past.length && snap() === current; $('redo').disabled = !future.length; }
   for (const [id, key] of [['d-label','label'],['d-labelFr','labelFr'],['d-plan','plan']]) $(id).addEventListener('input', () => { D[key] = $(id).value; touch(false); });
   $('d-active').addEventListener('change', () => { D.active = $('d-active').checked; touch(false); });
   $('d-accent').addEventListener('input', () => { doc.accent = $('d-accent').value; touch(true); });
@@ -461,9 +540,11 @@ const EDITOR_JS = String.raw`
   const title = (l) => l.kind === 'text' ? l.content : (l.name || KIND[l.kind]);
   const uid = (base) => { let i = 1; while (doc.layers.some(l => l.id === base + '-' + i)) i++; return base + '-' + i; };
 
-  function touch(preview) {
+  function touch(preview, remember = true) {
     dirty = true; status.textContent = 'Not saved yet'; status.className = 'status';
     if (preview) { clearTimeout(timer); timer = setTimeout(redraw, 350); }
+    if (remember && !dragging) { clearTimeout(recordTimer); recordTimer = setTimeout(record, 600); }
+    buttons();
   }
 
   async function redraw() {
@@ -508,13 +589,14 @@ const EDITOR_JS = String.raw`
     const box = e.currentTarget, scale = doc.width / stage.clientWidth;
     const start = { x: e.clientX, y: e.clientY, lx: l.x, ly: l.y, w: l.w, h: l.h };
     box.setPointerCapture(e.pointerId);
+    dragging = true;
     const move = (m) => {
       const dx = (m.clientX - start.x) * scale, dy = (m.clientY - start.y) * scale;
       if (resize) { l.w = Math.max(10, Math.round(start.w + dx)); l.h = Math.max(10, Math.round(start.h + dy)); }
       else { l.x = Math.round(start.lx + dx); l.y = Math.round(start.ly + dy); }
       place(box, l); syncFields(l); touch(true);
     };
-    const up = () => { box.removeEventListener('pointermove', move); box.removeEventListener('pointerup', up); };
+    const up = () => { box.removeEventListener('pointermove', move); box.removeEventListener('pointerup', up); dragging = false; record(); };
     box.addEventListener('pointermove', move); box.addEventListener('pointerup', up);
   }
 
@@ -612,14 +694,27 @@ const EDITOR_JS = String.raw`
     }
     f.appendChild(pos);
     const tools = document.createElement('div'); tools.className = 'row';
-    const btn = (t, fn) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'btn small'; b.textContent = t; b.onclick = () => { fn(); build(); touch(true); }; tools.appendChild(b); };
-    const i = () => doc.layers.indexOf(l);
-    btn('Bring forward', () => { const n = i(); if (n < doc.layers.length - 1) doc.layers.splice(n, 2, doc.layers[n + 1], l); });
-    btn('Send back', () => { const n = i(); if (n > 0) doc.layers.splice(n - 1, 2, l, doc.layers[n - 1]); });
-    if (l.kind !== 'art') btn('Remove', () => { doc.layers.splice(i(), 1); });
+    const btn = (t, fn) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'btn small'; b.textContent = t; b.onclick = () => fn(l); tools.appendChild(b); };
+    btn('Bring forward', forward);
+    btn('Send back', back);
+    btn('Duplicate', duplicate);
+    if (l.kind !== 'art') btn('Remove', remove);
     f.appendChild(tools);
     return f;
   }
+
+  const at = (l) => doc.layers.indexOf(l);
+  // A one-off change (add, remove, reorder) is its own undo step.
+  function act(change) { record(); change(); build(); touch(true, false); record(); }
+  const forward = (l) => act(() => { const n = at(l); if (n < doc.layers.length - 1) doc.layers.splice(n, 2, doc.layers[n + 1], l); });
+  const back = (l) => act(() => { const n = at(l); if (n > 0) doc.layers.splice(n - 1, 2, l, doc.layers[n - 1]); });
+  const remove = (l) => act(() => { doc.layers.splice(at(l), 1); if (selected === l.id) selected = null; });
+  const duplicate = (l) => act(() => {
+    const c = JSON.parse(JSON.stringify(l));
+    c.id = uid(l.kind); c.x += 20; c.y += 20;
+    doc.layers.splice(at(l) + 1, 0, c); selected = c.id;
+  });
+  const add = (l) => act(() => { doc.layers.push(l); selected = l.id; });
 
   function syncFields(l) {
     const d = list.querySelector('details[data-id="' + l.id + '"]');
@@ -636,6 +731,26 @@ const EDITOR_JS = String.raw`
       s.innerHTML = '<span></span><span class="kind"></span>';
       s.firstChild.textContent = title(l).slice(0, 40) + (l.hidden ? ' (hidden)' : '');
       s.lastChild.textContent = KIND[l.kind];
+      s.draggable = true;
+      s.addEventListener('dragstart', (e) => { e.dataTransfer.setData('text/x-layer', l.id); e.dataTransfer.effectAllowed = 'move'; });
+      const side = (e) => { const r = d.getBoundingClientRect(); return e.clientY < r.top + r.height / 2 ? 'above' : 'below'; };
+      d.addEventListener('dragover', (e) => {
+        if (!e.dataTransfer.types.includes('text/x-layer')) return;
+        e.preventDefault(); d.classList.remove('above', 'below'); d.classList.add(side(e));
+      });
+      d.addEventListener('dragleave', (e) => { if (!d.contains(e.relatedTarget)) d.classList.remove('above', 'below'); });
+      d.addEventListener('drop', (e) => {
+        d.classList.remove('above', 'below');
+        const moving = doc.layers.find(x => x.id === e.dataTransfer.getData('text/x-layer'));
+        if (!moving) return;
+        e.preventDefault();
+        if (moving === l) return;
+        const where = side(e);
+        act(() => {
+          doc.layers.splice(at(moving), 1);
+          doc.layers.splice(at(l) + (where === 'above' ? 1 : 0), 0, moving);
+        });
+      });
       d.appendChild(s);
       d.addEventListener('toggle', () => { if (d.open && selected !== l.id) { selected = l.id; highlight(); } });
       d.appendChild(fieldsFor(l));
@@ -645,19 +760,59 @@ const EDITOR_JS = String.raw`
   }
 
   const mid = () => ({ x: Math.round(doc.width * 0.15), w: Math.round(doc.width * 0.7) });
-  $('add-text').onclick = () => { const l = { kind: 'text', id: uid('text'), name: '', ...mid(), y: Math.round(doc.height * 0.45), h: Math.round(doc.height * 0.08), opacity: 1, hidden: false, content: '{happy} {birthday}', font: 'Poppins ExtraBold', size: 80, colour: '#ffffff', align: 'center', valign: 'middle', uppercase: false, letterSpacing: 0, maxLines: 1, lineHeight: 1.2, rotate: 0 }; doc.layers.push(l); selected = l.id; build(); touch(true); };
-  $('add-shape').onclick = () => { const l = { kind: 'shape', id: uid('shape'), name: 'Shape', ...mid(), y: Math.round(doc.height * 0.45), h: Math.round(doc.height * 0.1), opacity: 1, hidden: false, shape: 'rect', fill: ['accent'], radius: 0 }; doc.layers.push(l); selected = l.id; build(); touch(true); };
-  $('add-logo').onclick = () => { const l = { kind: 'logo', id: uid('logo'), name: '{logo}', x: Math.round(doc.width * 0.4), y: 40, w: Math.round(doc.width * 0.2), h: Math.round(doc.width * 0.12), opacity: 1, hidden: false, align: 'center' }; doc.layers.push(l); selected = l.id; build(); touch(true); };
+  $('add-text').onclick = () => { const l = { kind: 'text', id: uid('text'), name: '', ...mid(), y: Math.round(doc.height * 0.45), h: Math.round(doc.height * 0.08), opacity: 1, hidden: false, content: '{happy} {birthday}', font: 'Poppins ExtraBold', size: 80, colour: '#ffffff', align: 'center', valign: 'middle', uppercase: false, letterSpacing: 0, maxLines: 1, lineHeight: 1.2, rotate: 0 }; add(l); };
+  $('add-shape').onclick = () => { const l = { kind: 'shape', id: uid('shape'), name: 'Shape', ...mid(), y: Math.round(doc.height * 0.45), h: Math.round(doc.height * 0.1), opacity: 1, hidden: false, shape: 'rect', fill: ['accent'], radius: 0 }; add(l); };
+  $('add-logo').onclick = () => { const l = { kind: 'logo', id: uid('logo'), name: '{logo}', x: Math.round(doc.width * 0.4), y: 40, w: Math.round(doc.width * 0.2), h: Math.round(doc.width * 0.12), opacity: 1, hidden: false, align: 'center' }; add(l); };
 
-  $('save').onclick = async () => {
+  async function save() {
+    record();
+    const sending = current;
     status.textContent = 'Saving…'; status.className = 'status';
     try {
       const r = await fetch(location.pathname, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ doc, label: D.label, labelFr: D.labelFr, plan: D.plan, active: D.active, sortOrder: D.sortOrder }) });
       const j = await r.json().catch(() => ({}));
       if (!r.ok) { status.textContent = j.problem || 'Couldn\'t save. Please try again.'; status.className = 'status bad'; return; }
-      dirty = false; status.textContent = D.active ? 'Saved. Groups see it from their next message.' : 'Saved. Switch it on when it\'s ready.';
+      saved = sending; dirty = snap() !== saved;
+      status.textContent = D.active ? 'Saved. Groups see it from their next message.' : 'Saved. Switch it on when it\'s ready.';
     } catch { status.textContent = 'Couldn\'t save. Check your connection.'; status.className = 'status bad'; }
-  };
+  }
+  $('save').onclick = save;
+  $('undo').onclick = undo;
+  $('redo').onclick = redo;
+
+  const typing = (t) => t.matches && t.matches('textarea, select, input:not([type=checkbox]):not([type=range]):not([type=color]):not([type=file])');
+  const ARROWS = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+  addEventListener('keydown', (e) => {
+    const mod = e.ctrlKey || e.metaKey, k = e.key.toLowerCase();
+    if (mod && k === 's') { e.preventDefault(); save(); return; }
+    if (mod && (k === 'z' || k === 'y')) { e.preventDefault(); (k === 'y' || e.shiftKey) ? redo() : undo(); return; }
+    if (typing(e.target) || e.altKey) return;
+    if (e.key === 'Escape') { select(null); return; }
+    const l = doc.layers.find(x => x.id === selected);
+    if (!l) return;
+    if (mod && k === 'd') { e.preventDefault(); duplicate(l); return; }
+    if (mod) return;
+    if (ARROWS[e.key]) {
+      e.preventDefault();
+      const n = e.shiftKey ? 10 : 1;
+      l.x += ARROWS[e.key][0] * n; l.y += ARROWS[e.key][1] * n;
+      boxes(); syncFields(l); touch(true);
+    } else if ((e.key === 'Delete' || e.key === 'Backspace') && l.kind !== 'art') { e.preventDefault(); remove(l); }
+    else if (e.key === ']') forward(l);
+    else if (e.key === '[') back(l);
+    else if (k === 'h') act(() => { l.hidden = !l.hidden; });
+  });
+
+  stage.addEventListener('dragover', (e) => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); stage.classList.add('drop'); } });
+  stage.addEventListener('dragleave', () => stage.classList.remove('drop'));
+  stage.addEventListener('drop', (e) => {
+    stage.classList.remove('drop');
+    const f = [...e.dataTransfer.files].find(x => /^image\/(jpeg|png)$/.test(x.type));
+    if (!f) return;
+    e.preventDefault();
+    const t = new DataTransfer(); t.items.add(f); $('s-photo').files = t.files;
+    redraw();
+  });
   addEventListener('beforeunload', (e) => { if (dirty) { e.preventDefault(); e.returnValue = ''; } });
   img.addEventListener('load', boxes, { once: true });
   build();
