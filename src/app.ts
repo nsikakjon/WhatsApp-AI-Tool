@@ -18,6 +18,7 @@ import { createCompliance, type ComplianceDeps } from "./compliance/index.js";
 import { createFarm, type FarmDeps } from "./farm/index.js";
 import { createEmailRoutes } from "./core/email/routes.js";
 import { createShopPage, type ShopDeps } from "./products/quote/shop.js";
+import { createGroupPage, type GroupPageDeps } from "./products/flyer/page.js";
 import { createProcessedCounter, type ProcessedCounterDeps } from "./core/payments/processed.js";
 import { screenShield } from "./core/security/shield.js";
 import type { AppUser } from "./owner/store.js";
@@ -55,6 +56,8 @@ export function createApp(
     farm?: FarmDeps;
     /** The support chat on yarnoga.com (SUPPORT_CHAT_ENABLED). */
     supportChat?: SupportChatDeps;
+    /** The My group page for flyer group admins at /group (FLYER_GROUP_PAGE). */
+    flyerGroupPage?: GroupPageDeps;
   } = {},
 ) {
   const app = new Hono();
@@ -131,6 +134,9 @@ export function createApp(
   }
 
   if (more.compliance) app.route("/compliance", createCompliance(more.compliance));
+
+  // Flyer group admins manage their group at /group, from a link the bot sends.
+  if (more.flyerGroupPage) app.route("/group", createGroupPage(more.flyerGroupPage));
 
   if (more.emails) app.route("/email", createEmailRoutes(more.emails));
 
