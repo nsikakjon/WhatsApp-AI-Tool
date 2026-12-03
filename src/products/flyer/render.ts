@@ -11,6 +11,8 @@ import { personLayer, renderCalendar, renderGala, renderSunflower, renderWhiteGo
 import { DESIGNS_7 } from "./designs7.js";
 import { DESIGNS_10 } from "./designs10.js";
 import { themeById, type Theme } from "./themes.js";
+import { renderLayered } from "./layered.js";
+import { designAssets } from "./designs-store.js";
 
 // The fonts ship with the code (assets/fonts), so flyers look the same on
 // Railway as on a laptop, whatever fonts the server has installed.
@@ -89,6 +91,25 @@ export async function renderBirthdayFlyer(input: BirthdayFlyerInput): Promise<Bu
   const style = input.style ?? DEFAULT_STYLE;
   const theme = style.theme;
   const accent = style.accent ?? theme.accent;
+  if (theme.layout === "layered" && theme.doc) {
+    return renderLayered(
+      theme.doc,
+      {
+        photo: input.photo ?? (await initialsPortrait(input.name, theme.background, accent)),
+        cutout: input.cutout,
+        logo: input.logo,
+        name: input.name,
+        dateLabel: input.dateLabel,
+        groupName: input.groupName,
+        wish: input.wish || (input.lang === "fr" ? SAMPLE_WISH_FR : SAMPLE_WISH),
+        lang: input.lang,
+        accent: style.accent,
+        background: style.background,
+        credit: style.credit,
+      },
+      designAssets(),
+    );
+  }
   if (theme.layout === "stars") {
     return renderGoldStars({
       photo: input.photo ?? (await initialsPortrait(input.name, theme.background, accent)),
@@ -358,7 +379,9 @@ export async function renderDesignSheet(
     const flyer = await loadImage(await renderBirthdayFlyer({ ...sample, style: { ...extras, theme: item.theme } }));
     const x = gap + (i % cols) * (thumbW + gap);
     const y = gap + Math.floor(i / cols) * (thumbH + labelH + gap);
-    ctx.drawImage(flyer, x, y, thumbW, thumbH);
+    // Console-made designs can be another shape: shown whole, centred in the slot.
+    const fit = Math.min(thumbW / flyer.width, thumbH / flyer.height);
+    ctx.drawImage(flyer, x + (thumbW - flyer.width * fit) / 2, y + (thumbH - flyer.height * fit) / 2, flyer.width * fit, flyer.height * fit);
     ctx.textAlign = "left";
     ctx.textBaseline = "top";
     const label = `${item.number}. ${sample.lang === "fr" ? item.theme.labelFr : item.theme.label}`;

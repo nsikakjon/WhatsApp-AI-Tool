@@ -4,6 +4,8 @@
 // block and give it a new id. Colours are web colour codes like "#f5c451";
 // pick them with any online "colour picker". Changes go live on the next deploy.
 
+import type { DesignDoc } from "./layered.js";
+
 export interface Theme {
   /** Short id saved for the group, e.g. "royal". Don't rename once groups use it. */
   id: string;
@@ -24,6 +26,7 @@ export interface Theme {
    *   "polaroidnote", "balloons": the seven ready-made designs in designs7.ts.
    * "editorial", "swiss", "minimal", "retro", "popart", "y2k", "glass",
    *   "collage", "scribble", "aurora": the ten design styles in designs10.ts.
+   * "layered": made in the design console (/dashboard/designs), drawn from `doc` (layered.ts).
    */
   layout:
     | "circle"
@@ -49,7 +52,12 @@ export interface Theme {
     | "glass"
     | "collage"
     | "scribble"
-    | "aurora";
+    | "aurora"
+    | "layered";
+  /** The layers of a "layered" design. */
+  doc?: DesignDoc;
+  /** The cheapest plan with a console-made design; built-in designs are listed in plans.ts instead. */
+  minPlan?: "free" | "standard" | "premium" | "deluxe";
   /**
    * Stands the person in front of the design using their cut-out photo (the
    * background removed, see cutout.ts), falling back to the plain photo.
