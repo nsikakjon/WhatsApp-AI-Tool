@@ -129,6 +129,7 @@ import {
 } from "./core/whatsapp/outbox.js";
 import { createFlyerBot, forwardTip } from "./products/flyer/index.js";
 import { createSupabaseFlyerStore } from "./products/flyer/store.js";
+import { createSupabaseGroupPageStore, groupLoginLink } from "./products/flyer/page.js";
 import { createWishWriter } from "./products/flyer/wish.js";
 import { TRIAL } from "./products/flyer/plans.js";
 import { createSupabaseStats } from "./dashboard/stats.js";
@@ -1169,9 +1170,11 @@ const payments = paymentSite
 
 // The flyer bot answers its own WhatsApp number (FLYER_PHONE_NUMBER_ID).
 const flyerConfig = config.flyer;
+const flyerStore = createSupabaseFlyerStore(supabase);
+const groupPageStore = flyerConfig?.groupPage ? createSupabaseGroupPageStore(supabase) : undefined;
 const flyerBot = flyerConfig
   ? createFlyerBot({
-      store: createSupabaseFlyerStore(supabase),
+      store: flyerStore,
       wishes: createWishWriter({ apiKey: flyerConfig.anthropicApiKey, model: flyerConfig.model }),
       owners: flyerConfig.ownerWaIds,
       openSignup: flyerConfig.openSignup,
@@ -1192,6 +1195,10 @@ const flyerBot = flyerConfig
               source: "flyer chat, third member",
             })
         : undefined,
+      groupPage:
+        groupPageStore && flyerConfig.groupPage
+          ? { loginLink: (waId) => groupLoginLink(groupPageStore, flyerConfig.groupPage!.publicUrl, waId) }
+          : undefined,
     })
   : undefined;
 if (flyerBot && flyerConfig) {
@@ -1981,6 +1988,17 @@ const app = createApp({
         dailyLimit: config.supportChat.dailyLimit,
       }
     : undefined,
+  flyerGroupPage:
+    flyerBot && groupPageStore && flyerConfig?.groupPage
+      ? {
+          flyers: flyerStore,
+          store: groupPageStore,
+          web: flyerBot.web,
+          secret: config.whatsapp.appSecret,
+          publicUrl: flyerConfig.groupPage.publicUrl,
+          supportEmail: flyerConfig.groupPage.supportEmail,
+        }
+      : undefined,
   farm: config.farm
     ? {
         password: config.farm.password,
@@ -2545,6 +2563,6 @@ if (chatSignup?.followUp && quoteBusinesses) {
 
 serve({ fetch: app.fetch, port: config.port, hostname: "0.0.0.0" }, (info) => {
   console.log(
-    `Server listening on port ${info.port} (product: ${product.name}, more quote businesses: ${quoteBusinesses ? "on" : "off"}, quote reminders: ${followUps ? "on" : "off"}, broadcasts: ${broadcastConfig ? "on" : "off"}, site reporter: ${siteReporter ? "on" : "off"}, lead qualifier: ${leadQualifier ? "on" : "off"}, flyers: ${flyerBot ? "on" : "off"}, voice notes: ${config.groq ? "on" : "off"}, dashboard: ${config.dashboard ? "on" : "off"}, farm app: ${config.farm ? "on" : "off"}, reply generator: ${config.generator ? "on" : "off"}, website support chat: ${config.supportChat ? "on" : "off"}, sign-up page: ${config.signup ? "on" : "off"}, owner-reply pause: ${config.ownerReplyPauseMinutes} min, inbox: ${config.inbox ? "on" : "off"}, payments: ${paystackConfig ? (paystackConfig.secretKey.startsWith("sk_live_") ? "Paystack live" : "Paystack test") : "Paystack off"}, ${flutterwaveConfig ? (flutterwaveConfig.secretKey.startsWith("FLWSECK_TEST") ? "Flutterwave test" : "Flutterwave live") : "Flutterwave off"}, quote setup screen: ${config.quoteSetup ? "on" : "off"}, delivery: ${delivery ? "on" : "off"}, order board: ${orderBoard ? "on" : "off"}, walk-in orders: ${walkInConfig ? "on" : "off"}, event tickets: ${ticketsConfig ? "on" : "off"}, appointments: ${appointmentsConfig ? "on" : "off"}, shop pages: ${shopConfig ? "on" : "off"}, photos and stock: ${config.quoteCatalogue ? "on" : "off"}, branches: ${config.quoteBranches ? "on" : "off"}, chat sign-up: ${chatSignup && quoteBusinesses ? (chatSignup.followUp ? "on, with follow-ups" : "on") : "off"}, Google Sheet prices: ${sheetSync ? "on" : "off"}, emails: ${emailConfig ? "on" : "off"})`,
+    `Server listening on port ${info.port} (product: ${product.name}, more quote businesses: ${quoteBusinesses ? "on" : "off"}, quote reminders: ${followUps ? "on" : "off"}, broadcasts: ${broadcastConfig ? "on" : "off"}, site reporter: ${siteReporter ? "on" : "off"}, lead qualifier: ${leadQualifier ? "on" : "off"}, flyers: ${flyerBot ? (groupPageStore ? "on, with My group page" : "on") : "off"}, voice notes: ${config.groq ? "on" : "off"}, dashboard: ${config.dashboard ? "on" : "off"}, farm app: ${config.farm ? "on" : "off"}, reply generator: ${config.generator ? "on" : "off"}, website support chat: ${config.supportChat ? "on" : "off"}, sign-up page: ${config.signup ? "on" : "off"}, owner-reply pause: ${config.ownerReplyPauseMinutes} min, inbox: ${config.inbox ? "on" : "off"}, payments: ${paystackConfig ? (paystackConfig.secretKey.startsWith("sk_live_") ? "Paystack live" : "Paystack test") : "Paystack off"}, ${flutterwaveConfig ? (flutterwaveConfig.secretKey.startsWith("FLWSECK_TEST") ? "Flutterwave test" : "Flutterwave live") : "Flutterwave off"}, quote setup screen: ${config.quoteSetup ? "on" : "off"}, delivery: ${delivery ? "on" : "off"}, order board: ${orderBoard ? "on" : "off"}, walk-in orders: ${walkInConfig ? "on" : "off"}, event tickets: ${ticketsConfig ? "on" : "off"}, appointments: ${appointmentsConfig ? "on" : "off"}, shop pages: ${shopConfig ? "on" : "off"}, photos and stock: ${config.quoteCatalogue ? "on" : "off"}, branches: ${config.quoteBranches ? "on" : "off"}, chat sign-up: ${chatSignup && quoteBusinesses ? (chatSignup.followUp ? "on, with follow-ups" : "on") : "off"}, Google Sheet prices: ${sheetSync ? "on" : "off"}, emails: ${emailConfig ? "on" : "off"})`,
   );
 });
