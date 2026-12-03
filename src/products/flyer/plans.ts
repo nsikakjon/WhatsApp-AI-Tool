@@ -43,6 +43,8 @@ const DELUXE_DESIGNS = ["editorial", "aurora"];
 const STANDARD_DESIGNS = THEMES.map((t) => t.id).filter((id) => !PREMIUM_DESIGNS.includes(id) && !DELUXE_DESIGNS.includes(id));
 const PREMIUM_ALL = [...STANDARD_DESIGNS, ...PREMIUM_DESIGNS];
 
+const PLAN_ORDER: PlanId[] = ["free", "standard", "premium", "deluxe", "organisation"];
+
 export const PLANS: Plan[] = [
   {
     id: "free",
@@ -161,7 +163,10 @@ export function onTrial(group: PlanState, now: Date): boolean {
 }
 
 export function allowsDesign(plan: Plan, themeId: string): boolean {
-  return plan.designs === "all" || plan.designs.includes(themeId);
+  if (plan.designs === "all") return true;
+  const minPlan = THEMES.find((t) => t.id === themeId)?.minPlan;
+  if (minPlan) return PLAN_ORDER.indexOf(plan.id) >= PLAN_ORDER.indexOf(minPlan);
+  return plan.designs.includes(themeId);
 }
 
 /** The cheapest plan that has a feature, for "this is on the X plan" messages. */

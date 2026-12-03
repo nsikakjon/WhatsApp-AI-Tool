@@ -22,6 +22,8 @@ import type { SocialsSource } from "./socials.js";
 import { lagosDays, type StatsSource } from "./stats.js";
 import { parseProgress, parseVisitForm, pickDay, renderTally, summariseTally, TALLY_VIEWS, type TallyStore } from "./tally.js";
 import type { WebsiteStatsSource } from "./visits.js";
+import { createDesignConsole } from "./designs.js";
+import type { DesignStore } from "../products/flyer/designs-store.js";
 import { exchangeTikTokCode, tiktokAuthorizeUrl, type TikTokApp } from "./tiktok.js";
 
 // The owner's analytics page at /dashboard. Sign in on /dashboard/login with
@@ -58,6 +60,8 @@ export interface DashboardDeps {
   flyers?: FlyerSupport;
   /** Adds a link to the "Numbers to connect" queue on /quote-setup (QUOTE_NUMBER_QUEUE). */
   numberQueue?: boolean;
+  /** Flyer designs made in the design console at /dashboard/designs (runs with the flyer bot). */
+  designs?: DesignStore;
   /** The TikTok developer app, for the one-time connect button. */
   tiktokApp?: TikTokApp;
   fetch?: typeof fetch;
@@ -125,6 +129,7 @@ export function createDashboard(deps: DashboardDeps) {
           costs,
           ads,
           planEditor: Boolean(deps.plans),
+          designConsole: Boolean(deps.designs),
           numberQueue: deps.numberQueue,
           tallySheet: Boolean(deps.tally),
           partners: Boolean(deps.partners),
@@ -647,6 +652,7 @@ export function createDashboard(deps: DashboardDeps) {
     return c.redirect(backToPlans(anchor, { saved: `the ${id} flyer plan` }), 303);
   });
 
+  if (deps.designs) app.route("/designs", createDesignConsole({ store: deps.designs, sameSite: fromDashboard, log }));
   // Flyer bot support: find a group, then change its plan, give free flyers,
   // resend a birthday flyer or refund a payment.
   const backToGroup = (id: string, n: { saved?: string; problem?: string }, anchor: string) =>
