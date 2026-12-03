@@ -129,6 +129,7 @@ import {
 } from "./core/whatsapp/outbox.js";
 import { createFlyerBot, forwardTip } from "./products/flyer/index.js";
 import { createSupabaseFlyerStore } from "./products/flyer/store.js";
+import { createSupabaseDesignStore, refreshDesigns } from "./products/flyer/designs-store.js";
 import { createWishWriter } from "./products/flyer/wish.js";
 import { TRIAL } from "./products/flyer/plans.js";
 import { createSupabaseStats } from "./dashboard/stats.js";
@@ -1194,6 +1195,9 @@ const flyerBot = flyerConfig
         : undefined,
     })
   : undefined;
+// Designs made in the design console join the flyer bot's list.
+const flyerDesigns = flyerBot ? createSupabaseDesignStore(supabase) : undefined;
+if (flyerDesigns) void refreshDesigns(flyerDesigns).catch((err) => console.error("Couldn't load console-made flyer designs:", err));
 if (flyerBot && flyerConfig) {
   paidHandlers.flyer = flyerBot.planPaid;
   productNumbers.flyer = flyerConfig.phoneNumberId;
@@ -1746,6 +1750,7 @@ const app = createApp({
       }),
       partnerReports: createSupabaseReportSource(supabase, config.whatsapp.phoneNumberId),
       plans: config.planEditor ? createSupabasePlanEditor(supabase) : undefined,
+      designs: flyerDesigns,
       numberQueue: Boolean(numberQueue && config.quoteSetup),
       socials: createSocials({
         meta: config.dashboard.meta && { ...config.dashboard.meta, graphApiVersion: config.whatsapp.graphApiVersion },

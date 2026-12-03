@@ -600,13 +600,15 @@ export interface DashboardView {
   costs?: ShopCosts | "error";
   ads?: AdsReport | "error";
   planEditor?: boolean;
+  /** Shows the flyer design console in Tools. */
+  designConsole?: boolean;
   numberQueue?: boolean;
   tallySheet?: boolean;
   partners?: boolean;
 }
 
 export function renderDashboard(s: DashboardStats, view: DashboardView = {}): string {
-  const { tab = "overview", show, socials: socialAccounts = [], website, analytics, profit, balance, costs, ads, planEditor, numberQueue, tallySheet, partners } = view;
+  const { tab = "overview", show, socials: socialAccounts = [], website, analytics, profit, balance, costs, ads, planEditor, designConsole, numberQueue, tallySheet, partners } = view;
   const w = s.whatsapp;
   const f = s.flyers;
   const q = s.quotes;
@@ -737,6 +739,7 @@ ${tile("Handed to an agent", num(l.handedOff), "all time")}
     ["/dashboard/tally", "Tally sheet", "Shops visited on a door-to-door day, and who to go back to.", Boolean(tallySheet)],
     ["/dashboard/partners", "Partnerships", "Events and organisers we've pitched, and when to follow up.", Boolean(partners)],
     ["/dashboard/plans", "Edit plans", "Prices, limits and features of every plan.", Boolean(planEditor)],
+    ["/dashboard/designs", "Flyer designs", "Upload Photoshop designs and edit them for the flyer bot.", Boolean(designConsole)],
     ["/quote-setup/numbers", "Numbers to connect", "Shops waiting for their WhatsApp number to be set up.", Boolean(numberQueue)],
   ];
   const shownTools = tools.filter(([, , , shown]) => shown);
