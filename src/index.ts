@@ -127,7 +127,7 @@ import {
   sendNotice,
   sendTemplateAndRecord,
 } from "./core/whatsapp/outbox.js";
-import { createFlyerBot, forwardTip } from "./products/flyer/index.js";
+import { createFlyerBot, forwardTip, type BirthdayDeliverer } from "./products/flyer/index.js";
 import { createSupabaseFlyerStore } from "./products/flyer/store.js";
 import { createSupabaseGroupPageStore, groupLoginLink } from "./products/flyer/page.js";
 import { createWishWriter } from "./products/flyer/wish.js";
@@ -152,6 +152,7 @@ import { createSupabasePartnerStore } from "./dashboard/partners.js";
 import { createSupabaseTallyStore } from "./dashboard/tally.js";
 import { createSupabaseShopCosts } from "./dashboard/costs.js";
 import { createSupabasePlanEditor } from "./dashboard/plans.js";
+import { birthdayResender, createSupabaseFlyerSupport } from "./dashboard/flyer-support.js";
 import { createClaudeGeneratorWriter } from "./generator/index.js";
 import { createPaystackClient } from "./core/payments/paystack.js";
 import { createPayments, type PaidHandler, type PaymentRequest } from "./core/payments/payments.js";
@@ -1206,6 +1207,30 @@ if (flyerBot && flyerConfig) {
   productNumbers.flyer = flyerConfig.phoneNumberId;
 }
 
+// Birthday flyers to group admins, from the flyer number. An admin who
+// messaged the bot in the last day gets the flyer with its message and a
+// forwarding tip. Anyone else gets the approved template (if set up), or the
+// flyer waits until they next message the bot that day.
+const flyerDelivery: BirthdayDeliverer | undefined = flyerConfig && {
+  canReach: async (to) => flyerConfig.template !== undefined || (await canMessageFreely(store, to, flyerConfig.phoneNumberId)),
+  send: async (d) => {
+    const deps = { store, whatsapp };
+    const from = flyerConfig.phoneNumberId;
+    const image = { data: d.flyer, mimeType: "image/jpeg" };
+    if (await canMessageFreely(store, d.to, from)) {
+      await sendImageAndRecord(deps, d.to, { ...image, caption: d.wish }, from);
+      await sendAndRecord(deps, d.to, forwardTip([d.memberName], d.groupName, d.lang), from);
+    } else if (flyerConfig.template) {
+      await sendTemplateAndRecord(deps, d.to, { ...flyerConfig.template, headerImage: image, bodyParams: [d.memberName, d.groupName, d.wish] }, from);
+    } else {
+      throw new Error("admin hasn't messaged the bot in the last day and no template is set");
+    }
+  },
+};
+
+// Flyer bot tech support on the dashboard (/dashboard/flyers).
+const flyerSupport = flyerBot ? createSupabaseFlyerSupport(supabase) : undefined;
+
 // Quote bot plan upgrades paid in the chat.
 if (config.quote || quoteBusinesses) {
   const planPayments = createSupabasePlanPayments(supabase);
@@ -1753,6 +1778,16 @@ const app = createApp({
       }),
       partnerReports: createSupabaseReportSource(supabase, config.whatsapp.phoneNumberId),
       plans: config.planEditor ? createSupabasePlanEditor(supabase) : undefined,
+      flyers: flyerSupport
+        ? {
+            store: flyerSupport,
+            preview: flyerBot && ((groupId, memberId) => flyerBot.previewBirthday(groupId, memberId)),
+            resend: flyerBot && flyerDelivery && birthdayResender(flyerSupport, flyerBot, flyerDelivery),
+            refund: paystackConfig
+              ? (reference) => createPaystackClient(paystackConfig).refund!(reference, "Refunded from the yarnOga dashboard")
+              : undefined,
+          }
+        : undefined,
       numberQueue: Boolean(numberQueue && config.quoteSetup),
       socials: createSocials({
         meta: config.dashboard.meta && { ...config.dashboard.meta, graphApiVersion: config.whatsapp.graphApiVersion },
@@ -2097,35 +2132,7 @@ if (botTest.status === "on") {
 }
 
 // Every 5 minutes, send any birthday flyers that are due to group admins.
-// An admin who messaged the bot in the last day gets the flyer with its
-// message and a forwarding tip. Anyone else gets the approved template (if
-// set up), or the flyer waits until they next message the bot that day.
-if (flyerBot && flyerConfig) {
-  const deps = { store, whatsapp };
-  const from = flyerConfig.phoneNumberId;
-  const template = flyerConfig.template;
-  runEvery(5 * 60 * 1000, () =>
-    flyerBot.sendDueBirthdays(new Date(), {
-      canReach: async (to) => template !== undefined || (await canMessageFreely(store, to, from)),
-      send: async (d) => {
-        const image = { data: d.flyer, mimeType: "image/jpeg" };
-        if (await canMessageFreely(store, d.to, from)) {
-          await sendImageAndRecord(deps, d.to, { ...image, caption: d.wish }, from);
-          await sendAndRecord(deps, d.to, forwardTip([d.memberName], d.groupName, d.lang), from);
-        } else if (template) {
-          await sendTemplateAndRecord(
-            deps,
-            d.to,
-            { ...template, headerImage: image, bodyParams: [d.memberName, d.groupName, d.wish] },
-            from,
-          );
-        } else {
-          throw new Error("admin hasn't messaged the bot in the last day and no template is set");
-        }
-      },
-    }),
-  );
-}
+if (flyerBot && flyerDelivery) runEvery(5 * 60 * 1000, () => flyerBot.sendDueBirthdays(new Date(), flyerDelivery));
 
 if (broadcastTemplates) runEvery(60 * 60 * 1000, () => broadcastTemplates.sweep());
 

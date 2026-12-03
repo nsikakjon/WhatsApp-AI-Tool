@@ -129,6 +129,10 @@ export interface FlyerBot extends Product {
   sendDueBirthdays(now: Date, delivery: BirthdayDeliverer): Promise<void>;
   /** A plan payment went through: moves the group onto the plan and tells the payer and owners. */
   planPaid: PaidHandler;
+  /** Remakes a member's birthday flyer with a fresh wish, for the dashboard's Resend button. Null when the member or group is gone. */
+  remakeBirthday(groupId: string, memberId: string): Promise<Omit<BirthdayDelivery, "to"> | null>;
+  /** A member's birthday flyer as the group's design makes it now, without a wish, for the dashboard to show. Null when gone. */
+  previewBirthday(groupId: string, memberId: string): Promise<Uint8Array | null>;
   /** What the My group page needs from the bot, so flyers and prices work the same as in the chat. */
   web: FlyerWeb;
 }
@@ -1803,6 +1807,26 @@ export function createFlyerBot(opts: FlyerBotOptions): FlyerBot {
         if (!made?.link.url) return null;
         return { url: made.link.url, price: formatPayMoney(made.link.amountKobo, made.currency) };
       },
+    },
+
+    async previewBirthday(groupId, memberId) {
+      const group = await opts.store.groupById(groupId);
+      const member = group && (await opts.store.members(groupId)).find((m) => m.id === memberId);
+      return group && member ? birthdayFlyer(member, group) : null;
+    },
+
+    async remakeBirthday(groupId, memberId) {
+      const group = await opts.store.groupById(groupId);
+      const member = group && (await opts.store.members(groupId)).find((m) => m.id === memberId);
+      if (!group || !member) return null;
+      const written = await opts.wishes.write({ name: member.name, groupName: group.name, lang: group.language });
+      return {
+        memberName: member.name,
+        groupName: group.name,
+        flyer: await birthdayFlyer(member, group, written),
+        wish: withCredit(group, written),
+        lang: group.language,
+      };
     },
 
     async sendDueBirthdays(now, delivery) {
