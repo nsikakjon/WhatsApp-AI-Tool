@@ -346,6 +346,32 @@ appears once it's run) and organiser logins need `0091_organiser_role.sql`.
 Both need nothing in Railway beyond the quotes line (QUOTE_SIGNUP_PHONE_NUMBER_ID)
 and the owner app already being on.
 
+## Flyer support
+
+Tech support for the flyer bot, at `/dashboard/flyers` (Tools > Flyer support).
+It's there whenever the flyer bot runs on the server.
+
+- **Find**: type an admin's WhatsApp number (any format, or just the last 7
+  digits) or part of a group's name. Plans belong to groups, so a number shows
+  every group that person manages, plus the payment links sent to that number.
+- **Change plan**: pick a plan and its last day (empty for no end date). Use it
+  after a bank transfer, instead of sending "set plan" to the bot. It starts
+  now and ends any free trial.
+- **Give free flyers**: for a group on Free or on a free trial. It gets
+  Standard features for that many flyers or days, whichever runs out first.
+  Paid plans have no flyer limit, so the box is hidden for them.
+- **Send flyer to admins**: makes a member's birthday flyer again and sends it
+  to every admin the flyer number can reach (someone who messaged it in the
+  last day, or anyone when the flyer template is set). It doesn't use up trial
+  flyers.
+- **Refund**: tick the box and press Refund now. Paystack sends the whole
+  amount back, usually within a few working days. A payment can only be
+  refunded once. The plan isn't changed: do that above if needed. Flutterwave
+  payments are refunded from the Flutterwave dashboard.
+
+Needs migration `0102_payment_refunds.sql` for refunds; everything else works
+without it.
+
 ## Plan editor
 
 A page at `/dashboard/plans` (same password as the dashboard) for changing

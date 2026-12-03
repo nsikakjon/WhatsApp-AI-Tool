@@ -5,6 +5,7 @@ import { DASHBOARD_TABS, renderDashboard, type DashboardTab } from "./page.js";
 import type { AdsSource } from "./ads.js";
 import type { AnalyticsSource } from "./analytics.js";
 import type { ShopCostSource } from "./costs.js";
+import { parsePlanForm, parseTrialForm, renderFlyerGroup, renderFlyerSearch, type FlyerSupport } from "./flyer-support.js";
 import { parseFlyerPlanForm, parseQuotePlanForm, renderPlanEditor, type PlanEditorStore } from "./plans.js";
 import { parseCommissionForm } from "./partner-commission.js";
 import { guestCsv, parseEventForm } from "./partner-guests.js";
@@ -53,13 +54,15 @@ export interface DashboardDeps {
   partnerReports?: ReportSource;
   /** The plan editor at /dashboard/plans (PLAN_EDITOR). */
   plans?: PlanEditorStore;
+  /** Flyer bot tech support at /dashboard/flyers: look up groups, change plans, resend flyers, refund. */
+  flyers?: FlyerSupport;
   /** Adds a link to the "Numbers to connect" queue on /quote-setup (QUOTE_NUMBER_QUEUE). */
   numberQueue?: boolean;
   /** The TikTok developer app, for the one-time connect button. */
   tiktokApp?: TikTokApp;
   fetch?: typeof fetch;
   now?: () => Date;
-  log?: Pick<Console, "error">;
+  log?: Pick<Console, "error"> & Partial<Pick<Console, "info">>;
 }
 
 export function createDashboard(deps: DashboardDeps) {
@@ -125,6 +128,7 @@ export function createDashboard(deps: DashboardDeps) {
           numberQueue: deps.numberQueue,
           tallySheet: Boolean(deps.tally),
           partners: Boolean(deps.partners),
+          flyerSupport: Boolean(deps.flyers),
         }),
       );
     } catch (err) {
@@ -641,6 +645,125 @@ export function createDashboard(deps: DashboardDeps) {
       return c.redirect(backToPlans(anchor, { problem: "Couldn't save that just now. Please try again." }), 303);
     }
     return c.redirect(backToPlans(anchor, { saved: `the ${id} flyer plan` }), 303);
+  });
+
+  // Flyer bot support: find a group, then change its plan, give free flyers,
+  // resend a birthday flyer or refund a payment.
+  const backToGroup = (id: string, n: { saved?: string; problem?: string }, anchor: string) =>
+    `/dashboard/flyers/${encodeURIComponent(id)}?${n.problem ? `problem=${encodeURIComponent(n.problem)}` : `saved=${encodeURIComponent(n.saved ?? "")}`}#${anchor}`;
+  const clock = () => deps.now?.() ?? new Date();
+  const flyersAllowed = (c: Context) =>
+    Boolean(deps.flyers) && fromDashboard(c.req.header("origin"), c.req.header("referer"), c.req.header("host"));
+
+  app.get("/flyers", async (c) => {
+    if (!deps.flyers) return c.notFound();
+    c.header("Cache-Control", "no-store");
+    const query = (c.req.query("q") ?? "").trim().slice(0, 80);
+    const found = query
+      ? await deps.flyers.store.search(query).catch((err) => {
+          log.error("Flyer support search failed:", err);
+          return "error" as const;
+        })
+      : null;
+    return c.html(renderFlyerSearch(query, found, clock(), c.req.query("problem")?.slice(0, 200)));
+  });
+
+  app.get("/flyers/:id", async (c) => {
+    if (!deps.flyers) return c.notFound();
+    c.header("Cache-Control", "no-store");
+    try {
+      const detail = await deps.flyers.store.group(c.req.param("id"));
+      if (!detail) return c.redirect(`/dashboard/flyers?problem=${encodeURIComponent("That group doesn't exist any more.")}`, 303);
+      return c.html(
+        renderFlyerGroup(detail, clock(), {
+          resend: Boolean(deps.flyers.resend),
+          refund: Boolean(deps.flyers.refund),
+          saved: c.req.query("saved")?.slice(0, 200),
+          problem: c.req.query("problem")?.slice(0, 200),
+        }),
+      );
+    } catch (err) {
+      log.error("Flyer group failed to load:", err);
+      return c.text("Couldn't read this group from the database just now. Please refresh in a minute.", 500);
+    }
+  });
+
+  app.post("/flyers/:id/plan", async (c) => {
+    if (!flyersAllowed(c)) return c.text("Not allowed.", 403);
+    const id = c.req.param("id");
+    const edit = parsePlanForm(await c.req.parseBody(), clock());
+    if ("problem" in edit) return c.redirect(backToGroup(id, edit, "plan"), 303);
+    try {
+      const detail = await deps.flyers!.store.group(id);
+      if (!detail) return c.redirect("/dashboard/flyers", 303);
+      await deps.flyers!.store.setPlan(id, edit.plan, edit.until);
+      log.info?.(`Dashboard: flyer group "${detail.group.name}" set to ${edit.plan} until ${edit.until?.toISOString() ?? "no end date"}`);
+      return c.redirect(backToGroup(id, { saved: "Plan saved." }, "plan"), 303);
+    } catch (err) {
+      log.error("Couldn't change a flyer group's plan:", err);
+      return c.redirect(backToGroup(id, { problem: "Couldn't save that just now. Please try again." }, "plan"), 303);
+    }
+  });
+
+  app.post("/flyers/:id/free-flyers", async (c) => {
+    if (!flyersAllowed(c)) return c.text("Not allowed.", 403);
+    const id = c.req.param("id");
+    const form = await c.req.parseBody();
+    try {
+      const detail = await deps.flyers!.store.group(id);
+      if (!detail) return c.redirect("/dashboard/flyers", 303);
+      const trial = parseTrialForm(form, detail.group, clock());
+      if ("problem" in trial) return c.redirect(backToGroup(id, trial, "free-flyers"), 303);
+      await deps.flyers!.store.startTrial(id, trial.plan, trial.until, trial.flyers);
+      log.info?.(`Dashboard: flyer group "${detail.group.name}" given free flyers, ${trial.flyers} left`);
+      return c.redirect(backToGroup(id, { saved: `Done. ${detail.group.name} now has ${trial.flyers} free flyers.` }, "free-flyers"), 303);
+    } catch (err) {
+      log.error("Couldn't give free flyers:", err);
+      return c.redirect(backToGroup(id, { problem: "Couldn't save that just now. Please try again." }, "free-flyers"), 303);
+    }
+  });
+
+  app.post("/flyers/:id/resend", async (c) => {
+    if (!flyersAllowed(c) || !deps.flyers!.resend) return c.text("Not allowed.", 403);
+    const id = c.req.param("id");
+    const member = String((await c.req.parseBody()).member ?? "");
+    try {
+      const { sent, missed } = await deps.flyers!.resend(id, member);
+      const n = sent
+        ? { saved: `Flyer sent to ${sent} admin${sent === 1 ? "" : "s"}.${missed ? ` ${missed} couldn't be reached: they need to message the flyer number first.` : ""}` }
+        : { problem: missed ? "No admin could be reached. They need to message the flyer number first, then try again." : "That member isn't in this group any more." };
+      return c.redirect(backToGroup(id, n, "members"), 303);
+    } catch (err) {
+      log.error("Couldn't resend a birthday flyer:", err);
+      return c.redirect(backToGroup(id, { problem: "Couldn't make or send the flyer just now. Please try again." }, "members"), 303);
+    }
+  });
+
+  app.post("/flyers/:id/refund", async (c) => {
+    if (!flyersAllowed(c) || !deps.flyers!.refund) return c.text("Not allowed.", 403);
+    const id = c.req.param("id");
+    const form = await c.req.parseBody();
+    const reference = String(form.reference ?? "");
+    if (form.sure !== "on") return c.redirect(backToGroup(id, { problem: "Tick the box to confirm the refund." }, "payments"), 303);
+    const store = deps.flyers!.store;
+    const payment = await store.claimRefund(reference).catch((err) => {
+      log.error("Couldn't mark a refund:", err);
+      return "error" as const;
+    });
+    if (payment === "error") {
+      return c.redirect(backToGroup(id, { problem: "Couldn't start the refund. If this keeps happening, migration 0102 may not be run yet." }, "payments"), 303);
+    }
+    if (!payment) return c.redirect(backToGroup(id, { problem: "That payment isn't paid, or was already refunded." }, "payments"), 303);
+    try {
+      await deps.flyers!.refund(reference);
+    } catch (err) {
+      log.error(`Paystack refund for ${reference} failed:`, err);
+      await store.undoRefund(reference).catch((e) => log.error("Couldn't undo the refund mark:", e));
+      const why = err instanceof Error ? err.message.replace(/^Paystack \/refund failed \(\d+\): /, "") : "";
+      return c.redirect(backToGroup(id, { problem: `Paystack didn't accept the refund${why ? `: ${why}` : "."}` }, "payments"), 303);
+    }
+    log.info?.(`Dashboard: refunded flyer payment ${reference}`);
+    return c.redirect(backToGroup(id, { saved: "Refund sent to Paystack. The money usually reaches the customer within a few working days." }, "payments"), 303);
   });
 
   // Connecting TikTok: send the owner to TikTok to allow access, then show the
