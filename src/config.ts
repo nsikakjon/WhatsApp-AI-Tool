@@ -385,7 +385,7 @@ export interface Config {
     model: string;
     /** Approved WhatsApp template for flyers to admins who haven't messaged in 24 hours. */
     template?: { name: string; language: string };
-    /** The My group page at /group (FLYER_GROUP_PAGE, migration 0102): "manage" sends admins a link to it. */
+    /** The My group page at /group (FLYER_GROUP_PAGE, migration 0103): "manage" sends admins a link to it. */
     groupPage?: { publicUrl: string; supportEmail: string };
   };
   /**
