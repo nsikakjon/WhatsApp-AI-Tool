@@ -603,10 +603,11 @@ export interface DashboardView {
   numberQueue?: boolean;
   tallySheet?: boolean;
   partners?: boolean;
+  flyerSupport?: boolean;
 }
 
 export function renderDashboard(s: DashboardStats, view: DashboardView = {}): string {
-  const { tab = "overview", show, socials: socialAccounts = [], website, analytics, profit, balance, costs, ads, planEditor, numberQueue, tallySheet, partners } = view;
+  const { tab = "overview", show, socials: socialAccounts = [], website, analytics, profit, balance, costs, ads, planEditor, numberQueue, tallySheet, partners, flyerSupport } = view;
   const w = s.whatsapp;
   const f = s.flyers;
   const q = s.quotes;
@@ -736,6 +737,7 @@ ${tile("Handed to an agent", num(l.handedOff), "all time")}
   const tools: [string, string, string, boolean][] = [
     ["/dashboard/tally", "Tally sheet", "Shops visited on a door-to-door day, and who to go back to.", Boolean(tallySheet)],
     ["/dashboard/partners", "Partnerships", "Events and organisers we've pitched, and when to follow up.", Boolean(partners)],
+    ["/dashboard/flyers", "Flyer support", "Find a flyer customer by number: plan, free flyers, resend, refund.", Boolean(flyerSupport)],
     ["/dashboard/plans", "Edit plans", "Prices, limits and features of every plan.", Boolean(planEditor)],
     ["/quote-setup/numbers", "Numbers to connect", "Shops waiting for their WhatsApp number to be set up.", Boolean(numberQueue)],
   ];
