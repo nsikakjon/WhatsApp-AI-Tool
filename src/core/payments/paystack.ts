@@ -64,6 +64,8 @@ export interface PaystackClient {
    * (e.g. "pending") is settled later by the charge.success webhook.
    */
   chargeCard?(p: SavedCardCharge): Promise<"success" | "failed" | "pending">;
+  /** Sends a whole transaction's money back to the payer. Paystack finishes it over the next few days. */
+  refund?(reference: string, note: string): Promise<void>;
 }
 
 /**
@@ -128,6 +130,10 @@ export function createPaystackClient(config: PaystackConfig, fetchImpl: typeof f
         ...(Number.isInteger(data.fees) ? { feesKobo: data.fees as number } : {}),
         ...(card ? { card } : {}),
       };
+    },
+
+    async refund(reference, note) {
+      await call("/refund", { method: "POST", body: JSON.stringify({ transaction: reference, merchant_note: note }) });
     },
 
     async chargeCard(p) {
