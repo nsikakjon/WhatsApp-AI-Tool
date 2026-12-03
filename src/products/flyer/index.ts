@@ -1,5 +1,5 @@
 import { formatPayMoney, type PayCurrency } from "../../core/money.js";
-import type { PaidHandler, PaymentLinks } from "../../core/payments/payments.js";
+import type { CheckoutLink, PaidHandler, PaymentLinks } from "../../core/payments/payments.js";
 import type { PlanPrices } from "../../core/payments/plan-prices.js";
 import { promoAppliedText, promoCommand, promoRefusedText, takePromoCode, type PromoAdmin } from "../../core/payments/promos.js";
 import type { Product, Reply } from "../../core/product.js";
@@ -99,6 +99,8 @@ export interface FlyerBotOptions {
   planPrices?: PlanPrices;
   /** Promo codes (DAYONES): owners see and change them by sending "promos". */
   promos?: PromoAdmin;
+  /** The My group web page (FLYER_GROUP_PAGE): "manage" replies with a one-time link to it. */
+  groupPage?: { loginLink(waId: string): Promise<string> };
 }
 
 /** One birthday flyer ready to go to one admin. */
@@ -131,6 +133,17 @@ export interface FlyerBot extends Product {
   remakeBirthday(groupId: string, memberId: string): Promise<Omit<BirthdayDelivery, "to"> | null>;
   /** A member's birthday flyer as the group's design makes it now, without a wish, for the dashboard to show. Null when gone. */
   previewBirthday(groupId: string, memberId: string): Promise<Uint8Array | null>;
+  /** What the My group page needs from the bot, so flyers and prices work the same as in the chat. */
+  web: FlyerWeb;
+}
+
+export interface FlyerWeb {
+  /** A birthday flyer in one of the designs (the group's own when not given), with the group's first member on it. */
+  designPreview(group: Group, themeId?: string): Promise<Uint8Array>;
+  /** The member's birthday flyer as it will go out, without counting against a free trial. */
+  memberPreview(group: Group, member: Member): Promise<Uint8Array>;
+  /** A checkout link for the plan, priced from the database; null when online payment isn't possible. */
+  planLink(group: Group, plan: Plan, months: number, waId: string): Promise<{ url: string; price: string } | null>;
 }
 
 const HELP = `Here's what I can do:
@@ -157,6 +170,7 @@ Other commands:
 • *background*: send a picture with this caption to use it behind your birthday flyers; *background off* to undo
 • *groups*: your groups; *switch 2* to change group; *new group* to add one
 • *plan*: your group's plan; *plans* for prices
+• *manage*: a link to your group's page, to edit members, pick designs, pay for your plan and add admins
 • *support*: message a person on our team
 
 On each birthday I'll send you the flyer in the morning, ready to forward to the group.
@@ -187,13 +201,17 @@ Autres commandes :
 • *fond* : envoyez une image avec cette légende pour l'utiliser derrière vos flyers ; *sans fond* pour annuler
 • *groupes* : vos groupes ; *changer 2* pour changer de groupe ; *nouveau groupe* pour en ajouter un
 • *formule* : la formule de votre groupe ; *formules* pour les prix
+• *gérer* : un lien vers la page de votre groupe (en anglais), pour modifier les membres, choisir un modèle, payer la formule et ajouter des administrateurs
 • *assistance* : écrire à une personne de notre équipe
 
 Le jour de chaque anniversaire, je vous envoie le flyer le matin, prêt à transférer au groupe.
 
 🇬🇧 Send *english* to use me in English.`;
 
-const helpText = (lang: Lang) => (lang === "fr" ? HELP_FR : HELP);
+const helpText = (lang: Lang, manage = true) => {
+  const text = lang === "fr" ? HELP_FR : HELP;
+  return manage ? text : text.replace(/\n• \*(?:manage|gérer)\*[^\n]*/, "");
+};
 // Pidgin, Hausa and Swahili are optional: a message without them goes out in English.
 const tr = (lang: Lang, en: string, fr: string, pcm?: string, ha?: string, sw?: string) =>
   lang === "fr" ? fr : lang === "pcm" ? (pcm ?? en) : lang === "ha" ? (ha ?? en) : lang === "sw" ? (sw ?? en) : en;
@@ -222,6 +240,7 @@ export function fromFrench(text: string): string {
     [/^nouveau\s+groupe\b/i, "new group"],
     [/^(formule|ma formule|abonnement)$/i, "plan"],
     [/^(formules|tarifs|prix)$/i, "plans"],
+    [/^(gérer|gerer|mon groupe)$/i, "manage"],
     [/^voir\s+(?:le\s+)?(?:modèle\s+|modele\s+)?/i, "see "],
     [/^modèles?$/i, "design"],
     [/^(?:modèle|modele)\s+/i, "design "],
@@ -1014,7 +1033,7 @@ export function createFlyerBot(opts: FlyerBotOptions): FlyerBot {
 
     if (lower === "members" || lower === "list") {
       const members = await opts.store.members(group.id);
-      if (!members.length) return { text: `${tr(lang, `No members in ${group.name} yet.`, `Pas encore de membres dans ${group.name}.`, `No member dey ${group.name} yet.`, `Babu memba a ${group.name} tukuna.`, `Bado hakuna wanachama kwenye ${group.name}.`)}\n\n${helpText(lang)}` };
+      if (!members.length) return { text: `${tr(lang, `No members in ${group.name} yet.`, `Pas encore de membres dans ${group.name}.`, `No member dey ${group.name} yet.`, `Babu memba a ${group.name} tukuna.`, `Bado hakuna wanachama kwenye ${group.name}.`)}\n\n${helpText(lang, !!opts.groupPage)}` };
       const lines = members
         .sort((a, b) => daysUntil(a.birthday, today) - daysUntil(b.birthday, today))
         .map((m) => `• ${m.name}${fr ? " : " : ": "}${formatMonthDay(m.birthday, lang)}`);
@@ -1107,6 +1126,17 @@ export function createFlyerBot(opts: FlyerBotOptions): FlyerBot {
       };
     }
 
+    if (lower === "manage" && opts.groupPage) {
+      const link = await opts.groupPage.loginLink(from);
+      return {
+        text: tr(
+          lang,
+          `Here's your link to *${group.name}*'s page:\n${link}\n\nThere you can edit members and birthdays, pick a design, see upcoming flyers, pay for your plan and add admins. The link works once, for 15 minutes; send *manage* again for a new one.`,
+          `Voici le lien vers la page de *${group.name}* (en anglais) :\n${link}\n\nVous pouvez y modifier les membres et les anniversaires, choisir un modèle, voir les prochains flyers, payer votre formule et ajouter des administrateurs. Le lien marche une fois, pendant 15 minutes ; envoyez *gérer* pour en avoir un autre.`,
+        ),
+      };
+    }
+
     if (lower === "plan" || lower === "my plan") {
       const plan = planOf(group);
       const lapsed = plan.id !== planById(group.plan).id;
@@ -1191,7 +1221,7 @@ export function createFlyerBot(opts: FlyerBotOptions): FlyerBot {
       return { text: tr(target.language, `Now working on *${target.name}*. Everything you send now is for this group.`, `Vous travaillez maintenant sur *${target.name}*. Tout ce que vous envoyez concerne ce groupe.`) };
     }
 
-    return { text: `*${group.name}*\n\n${helpText(lang)}` };
+    return { text: `*${group.name}*\n\n${helpText(lang, !!opts.groupPage)}` };
   }
 
   /** Owners: "set plan standard 3 months for Unilag Class of 2010". */
@@ -1241,6 +1271,33 @@ export function createFlyerBot(opts: FlyerBotOptions): FlyerBot {
    * then take payment by hand.
    */
   async function checkoutReply(group: Group, plan: Plan, months: number, from: string, code?: string): Promise<Reply | null> {
+    const made = await planCheckout(group, plan, months, from, code);
+    if (!made) return null;
+    const { link, currency } = made;
+    if (link.url === null) return { text: promoRefusedText(link.refused) };
+    const price = formatPayMoney(link.amountKobo, currency);
+    if (group.language === "fr") {
+      return {
+        text: [
+          `*${plan.label}* pour *${group.name}*, ${monthsText(months, "fr")} : *${price}*.`,
+          ...(link.promo ? [promoAppliedText(link.promo)] : []),
+          `${payHowFr[currency]} ici :\n${link.url}`,
+          "Votre groupe change de formule dès que le paiement passe, et je vous écris ici.",
+        ].join("\n\n"),
+      };
+    }
+    return {
+      text: [
+        `*${plan.label}* for *${group.name}*, ${monthsText(months)}: *${price}*.`,
+        ...(link.promo ? [promoAppliedText(link.promo)] : []),
+        `${payHow[currency]} here:\n${link.url}`,
+        "Your group switches over as soon as the payment goes through, and I'll message you here.",
+      ].join("\n\n"),
+    };
+  }
+
+  /** The checkout link behind checkoutReply and the My group page. */
+  async function planCheckout(group: Group, plan: Plan, months: number, from: string, code?: string): Promise<{ link: CheckoutLink; currency: PayCurrency } | null> {
     if (!opts.payments) return null;
     try {
       const local = (await opts.planPrices?.forPayer("flyer", plan.id, from)) ?? null;
@@ -1262,26 +1319,7 @@ export function createFlyerBot(opts: FlyerBotOptions): FlyerBot {
         title: `${opts.brandName} ${plan.label}, ${monthsText(months)}, for ${group.name}`,
         promo: code ? { code, months } : undefined,
       });
-      if (link.url === null) return { text: promoRefusedText(link.refused) };
-      const price = formatPayMoney(link.amountKobo, currency);
-      if (group.language === "fr") {
-        return {
-          text: [
-            `*${plan.label}* pour *${group.name}*, ${monthsText(months, "fr")} : *${price}*.`,
-            ...(link.promo ? [promoAppliedText(link.promo)] : []),
-            `${payHowFr[currency]} ici :\n${link.url}`,
-            "Votre groupe change de formule dès que le paiement passe, et je vous écris ici.",
-          ].join("\n\n"),
-        };
-      }
-      return {
-        text: [
-          `*${plan.label}* for *${group.name}*, ${monthsText(months)}: *${price}*.`,
-          ...(link.promo ? [promoAppliedText(link.promo)] : []),
-          `${payHow[currency]} here:\n${link.url}`,
-          "Your group switches over as soon as the payment goes through, and I'll message you here.",
-        ].join("\n\n"),
-      };
+      return { link, currency };
     } catch (err) {
       log.error(`Couldn't make a payment link for "${group.name}":`, err);
       return null;
@@ -1719,7 +1757,7 @@ export function createFlyerBot(opts: FlyerBotOptions): FlyerBot {
           ),
         };
       }
-      if (!text) return { text: `*${group.name}*\n\n${helpText(lang)}` };
+      if (!text) return { text: `*${group.name}*\n\n${helpText(lang, !!opts.groupPage)}` };
 
       const sheetLink = text.match(/https:\/\/docs\.google\.com\/spreadsheets\/\S+/);
       if (sheetLink) {
@@ -1756,6 +1794,19 @@ export function createFlyerBot(opts: FlyerBotOptions): FlyerBot {
           text: `💰 Paid: ${payment.waId} paid ${paid} for *${plan.label}* (${monthsText(months!)}) for ${group.name}. Active until ${formatDate(until)}.`,
         })),
       ];
+    },
+
+    web: {
+      async designPreview(group, themeId) {
+        const style = await styleFor(group);
+        return render.birthday({ ...(await sampleFor(group)), style: themeId ? { ...style, theme: themeById(themeId) } : style });
+      },
+      memberPreview: (group, member) => birthdayFlyer(member, group),
+      async planLink(group, plan, months, waId) {
+        const made = await planCheckout(group, plan, months, waId);
+        if (!made?.link.url) return null;
+        return { url: made.link.url, price: formatPayMoney(made.link.amountKobo, made.currency) };
+      },
     },
 
     async previewBirthday(groupId, memberId) {

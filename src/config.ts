@@ -385,6 +385,8 @@ export interface Config {
     model: string;
     /** Approved WhatsApp template for flyers to admins who haven't messaged in 24 hours. */
     template?: { name: string; language: string };
+    /** The My group page at /group (FLYER_GROUP_PAGE, migration 0103): "manage" sends admins a link to it. */
+    groupPage?: { publicUrl: string; supportEmail: string };
   };
   /**
    * The owner's analytics page at /dashboard. Only set when DASHBOARD_PASSWORD
@@ -753,6 +755,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
           model: env.ANTHROPIC_MODEL || "claude-haiku-5-5",
           template: env.FLYER_TEMPLATE_NAME
             ? { name: env.FLYER_TEMPLATE_NAME, language: env.FLYER_TEMPLATE_LANGUAGE || "en" }
+            : undefined,
+          groupPage: /^(true|yes|on|1)$/i.test(env.FLYER_GROUP_PAGE ?? "")
+            ? { publicUrl: publicUrl(required(env, "PUBLIC_URL")), supportEmail: env.SUPPORT_EMAIL?.trim() || "support@yarnoga.com" }
             : undefined,
         }
       : undefined,
