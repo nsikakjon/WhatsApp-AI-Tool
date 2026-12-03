@@ -2,9 +2,12 @@
 // flyer_designs and the private "flyer-designs" storage bucket), and how the
 // switched-on ones join the bot's list of designs.
 import { randomBytes } from "node:crypto";
+import { existsSync, readFileSync } from "node:fs";
+import { readFile } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
 import { GlobalFonts } from "@napi-rs/canvas";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { docSchema, FONTS, type AssetLoader, type DesignDoc } from "./layered.js";
+import { docSchema, FONTS, parseDoc, type AssetLoader, type DesignDoc } from "./layered.js";
 import { THEMES, type Theme } from "./themes.js";
 
 export type DesignPlan = "free" | "standard" | "premium" | "deluxe";
@@ -141,10 +144,36 @@ export function createSupabaseDesignStore(db: SupabaseClient): DesignStore {
 
 export const fontPath = (fileName: string) => `${FONT_DIR}/${fileName.replace(/[^A-Za-z0-9._-]+/g, "-")}`;
 
+// The built-in designs rebuilt as layers ship with the code in
+// assets/designs/<id>; their pictures are named "builtin/<id>/...".
+const builtInDir = fileURLToPath(new URL("../../../assets/designs/", import.meta.url));
+
+/** The layered version of a built-in design, as the starting point for editing it; null if it has none. */
+export function builtInDoc(id: string): DesignDoc | null {
+  const path = `${builtInDir}${id}/doc.json`;
+  if (!/^[a-z0-9-]+$/.test(id) || !existsSync(path)) return null;
+  const doc = parseDoc(JSON.parse(readFileSync(path, "utf8")));
+  return "problem" in doc ? null : doc;
+}
+
+/** Reads design pictures: built-in ones from the code, uploaded ones from storage. */
+export function designLoader(store: Pick<DesignStore, "getFile">): AssetLoader {
+  return async (path) => {
+    if (path.startsWith("builtin/")) {
+      const rel = path.slice("builtin/".length);
+      if (!/^[a-z0-9-]+\/[a-z0-9.-]+$/.test(rel)) throw new Error(`Bad design picture path ${path}`);
+      return readFile(`${builtInDir}${rel}`);
+    }
+    return store.getFile(path);
+  };
+}
+
 // What the bot is using now, so the console and the bot agree.
-let loader: AssetLoader = async () => {
-  throw new Error("Design pictures aren't connected yet.");
-};
+let loader: AssetLoader = designLoader({
+  getFile: async () => {
+    throw new Error("Design pictures aren't connected yet.");
+  },
+});
 const registeredFonts = new Set<string>();
 let uploadedFonts: string[] = [];
 
@@ -176,7 +205,7 @@ export function designTheme(d: Pick<StoredDesign, "id" | "label" | "labelFr" | "
 
 // The designs written in code, kept so a design switched off in the console
 // gives back the built-in one it replaced.
-const BUILT_IN = THEMES.slice();
+export const BUILT_IN: readonly Theme[] = THEMES.slice();
 
 /**
  * Puts the switched-on designs in the bot's list, after the built-in ones and
@@ -192,7 +221,7 @@ export function useDesigns(designs: StoredDesign[]): void {
 
 /** Reads the designs and fonts from the database into the bot. Safe to call again after any change. */
 export async function refreshDesigns(store: DesignStore): Promise<void> {
-  loader = store.getFile;
+  loader = designLoader(store);
   const [designs, fonts] = await Promise.all([store.list(), store.fonts()]);
   for (const f of fonts) {
     if (registeredFonts.has(f.path)) continue;

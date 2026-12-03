@@ -1,0 +1,175 @@
+{
+ "width": 1080,
+ "height": 1350,
+ "accent": "#d4af37",
+ "layers": [
+  {
+   "kind": "art",
+   "id": "art",
+   "name": "Artwork",
+   "x": 0,
+   "y": 0,
+   "w": 1080,
+   "h": 1350,
+   "opacity": 1,
+   "hidden": false,
+   "file": "builtin/blackgold/art.jpg",
+   "blend": "normal",
+   "background": false
+  },
+  {
+   "kind": "photo",
+   "id": "photo-1",
+   "name": "{photo}",
+   "x": 250,
+   "y": 123,
+   "w": 580,
+   "h": 730,
+   "opacity": 1,
+   "hidden": false,
+   "shape": "mask",
+   "radius": 0,
+   "mask": "builtin/blackgold/photo-mask.png",
+   "cutout": false,
+   "filter": "",
+   "focusX": 0.5,
+   "focusY": 0.25
+  },
+  {
+   "kind": "logo",
+   "id": "logo",
+   "name": "{logo}",
+   "x": 50,
+   "y": 44,
+   "w": 100,
+   "h": 100,
+   "opacity": 1,
+   "hidden": false,
+   "align": "center"
+  },
+  {
+   "kind": "text",
+   "id": "wish-154",
+   "name": "{wish}",
+   "x": 182.1,
+   "y": 1108,
+   "w": 715.7,
+   "h": 75.2,
+   "opacity": 1,
+   "hidden": false,
+   "content": "{wish}",
+   "font": "Poppins",
+   "size": 24,
+   "colour": "#ffffff",
+   "align": "center",
+   "valign": "top",
+   "uppercase": false,
+   "letterSpacing": 0,
+   "maxLines": 3,
+   "lineHeight": 1.42,
+   "rotate": 0,
+   "ring": false,
+   "xFr": 131.1,
+   "yFr": 1108
+  },
+  {
+   "kind": "text",
+   "id": "date-155",
+   "name": "{date}",
+   "x": 50,
+   "y": 844.3,
+   "w": 980,
+   "h": 30,
+   "opacity": 1,
+   "hidden": false,
+   "content": "{date}",
+   "font": "Poppins SemiBold",
+   "size": 30,
+   "colour": "#1a1206",
+   "align": "center",
+   "valign": "middle",
+   "uppercase": true,
+   "letterSpacing": 0,
+   "maxLines": 1,
+   "lineHeight": 1.2,
+   "rotate": 0,
+   "ring": false
+  },
+  {
+   "kind": "text",
+   "id": "birthdayof-156",
+   "name": "·{birthdayof}·",
+   "x": 50,
+   "y": 915.3,
+   "w": 980,
+   "h": 88,
+   "opacity": 1,
+   "hidden": false,
+   "content": "·{birthdayof}·",
+   "font": "Playfair Display Bold",
+   "size": 88,
+   "colour": "#8a5a12",
+   "align": "center",
+   "valign": "middle",
+   "uppercase": false,
+   "letterSpacing": 0,
+   "maxLines": 1,
+   "lineHeight": 1.2,
+   "rotate": 0,
+   "ring": false,
+   "gradient": {
+    "y0": 4.7,
+    "y1": 94.7,
+    "stops": [
+     [
+      0,
+      "#fff6c8"
+     ],
+     [
+      0.2,
+      "#f3cf6b"
+     ],
+     [
+      0.4,
+      "#c8901f"
+     ],
+     [
+      0.6,
+      "#8a5a12"
+     ],
+     [
+      0.8,
+      "#e9bd55"
+     ],
+     [
+      1,
+      "#fff1b0"
+     ]
+    ]
+   }
+  },
+  {
+   "kind": "text",
+   "id": "group-157",
+   "name": "- {group} -",
+   "x": 50,
+   "y": 1027.5,
+   "w": 980,
+   "h": 40,
+   "opacity": 1,
+   "hidden": false,
+   "content": "- {group} -",
+   "font": "Playfair Display Bold",
+   "size": 40,
+   "colour": "#e9c46a",
+   "align": "center",
+   "valign": "middle",
+   "uppercase": false,
+   "letterSpacing": 0,
+   "maxLines": 1,
+   "lineHeight": 1.2,
+   "rotate": 0,
+   "ring": false
+  }
+ ]
+}

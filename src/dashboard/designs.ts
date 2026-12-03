@@ -1,12 +1,13 @@
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { esc, pageShell } from "./page.js";
-import { availableFonts, DESIGN_PLANS, fontPath, newDesignId, refreshDesigns, type DesignStore, type StoredDesign } from "../products/flyer/designs-store.js";
+import { availableFonts, BUILT_IN, builtInDoc, DESIGN_PLANS, designLoader, fontPath, newDesignId, refreshDesigns, type DesignPlan, type DesignStore, type StoredDesign } from "../products/flyer/designs-store.js";
+import { allowsDesign, cheapestWith } from "../products/flyer/plans.js";
 import { BLENDS, FIELDS, parseDoc, renderLayered, type DesignDoc } from "../products/flyer/layered.js";
 import { exportPsd, importPsd, keepSpotSettings } from "../products/flyer/psd.js";
 import { loadFonts, placeholderCutout, placeholderPortrait, renderBirthdayFlyer } from "../products/flyer/render.js";
 import { SAMPLE_WISH, SAMPLE_WISH_FR } from "../products/flyer/goldstars.js";
-import { THEMES } from "../products/flyer/themes.js";
+import { THEMES, type Theme } from "../products/flyer/themes.js";
 
 // The flyer design console at /dashboard/designs: upload a layered Photoshop
 // file, move and style its fill-in spots on a live preview, pick the plan
@@ -52,6 +53,7 @@ async function saveImport(store: DesignStore, id: string, files: Map<string, Buf
 export function createDesignConsole(deps: DesignConsoleDeps) {
   const app = new Hono();
   const { store } = deps;
+  const assets = designLoader(store);
   const log = deps.log ?? console;
   // Notes from the last upload, shown once on the design's page.
   const notes = new Map<string, string[]>();
@@ -110,9 +112,24 @@ export function createDesignConsole(deps: DesignConsoleDeps) {
     return c.redirect(`/dashboard/designs?saved=${encodeURIComponent(file.name)}#fonts`, 303);
   });
 
+  // Editing a built-in design starts from its layered copy, switched off until saved and switched on.
+  app.post("/built-in/:id/edit", async (c) => {
+    if (!allowed(c)) return c.text("Not allowed.", 403);
+    const id = c.req.param("id");
+    if (await store.get(id)) return c.redirect(`/dashboard/designs/${id}`, 303);
+    const theme = BUILT_IN.find((t) => t.id === id);
+    const doc = theme && builtInDoc(id);
+    if (!theme || !doc) return c.redirect(`/dashboard/designs?problem=${encodeURIComponent("That design can't be edited here yet.")}#built-in`, 303);
+    const cheapest = cheapestWith((p) => allowsDesign(p, id)).id;
+    const plan: DesignPlan = cheapest === "organisation" ? "deluxe" : cheapest;
+    await store.create({ id, label: theme.label, labelFr: theme.labelFr, plan, active: false, sortOrder: 0, doc, sourcePath: null });
+    notes.set(id, ["This is an editable copy of a built-in design. Groups keep the built-in version until you switch this one on and save."]);
+    return c.redirect(`/dashboard/designs/${id}`, 303);
+  });
+
   // Built-in designs, drawn with the sample member, for the list.
   app.get("/built-in/:file", async (c) => {
-    const theme = THEMES.find((t) => `${t.id}.jpg` === c.req.param("file"));
+    const theme = BUILT_IN.find((t) => `${t.id}.jpg` === c.req.param("file"));
     if (!theme) return c.notFound();
     loadFonts();
     const jpeg = await renderBirthdayFlyer({ ...(await sampleInput(DEFAULT_SAMPLE)), style: { theme } });
@@ -124,7 +141,7 @@ export function createDesignConsole(deps: DesignConsoleDeps) {
     const design = await store.get(c.req.param("id"));
     if (!design) return c.notFound();
     loadFonts();
-    const jpeg = await renderLayered(design.doc, await sampleInput(DEFAULT_SAMPLE), store.getFile);
+    const jpeg = await renderLayered(design.doc, await sampleInput(DEFAULT_SAMPLE), assets);
     c.header("Cache-Control", "private, max-age=60");
     return c.body(new Uint8Array(jpeg), 200, { "Content-Type": "image/jpeg" });
   });
@@ -145,7 +162,7 @@ export function createDesignConsole(deps: DesignConsoleDeps) {
     };
     loadFonts();
     try {
-      const jpeg = await renderLayered(doc, { ...(await sampleInput(sample)), logo: form.logo instanceof File && form.logo.size ? new Uint8Array(await form.logo.arrayBuffer()) : undefined }, store.getFile);
+      const jpeg = await renderLayered(doc, { ...(await sampleInput(sample)), logo: form.logo instanceof File && form.logo.size ? new Uint8Array(await form.logo.arrayBuffer()) : undefined }, assets);
       return c.body(new Uint8Array(jpeg), 200, { "Content-Type": "image/jpeg", "Cache-Control": "no-store" });
     } catch (err) {
       log.error("Design preview failed:", err);
@@ -219,8 +236,8 @@ export function createDesignConsole(deps: DesignConsoleDeps) {
     const design = await store.get(c.req.param("id"));
     if (!design) return c.notFound();
     const sample = await sampleInput(DEFAULT_SAMPLE);
-    const composite = await renderLayered(design.doc, sample, store.getFile, "png");
-    const psd = await exportPsd(design.doc, store.getFile, { photo: sample.photo, composite });
+    const composite = await renderLayered(design.doc, sample, assets, "png");
+    const psd = await exportPsd(design.doc, assets, { photo: sample.photo, composite });
     const name = design.label.replace(/[^A-Za-z]+/g, "-").replace(/^-|-$/g, "") || "design";
     return c.body(new Uint8Array(psd), 200, { "Content-Type": "image/vnd.adobe.photoshop", "Content-Disposition": `attachment; filename="${name}.psd"` });
   });
@@ -255,12 +272,12 @@ const CSS = `
 .editor { display:grid; gap:20px; margin-top:24px; }
 .editor > div { min-width:0; }
 @media (min-width:960px) { .editor { grid-template-columns:minmax(0,1fr) 420px; align-items:start; } .stage-col { position:sticky; top:72px; } }
-.stage { position:relative; width:100%; max-width:560px; margin:0 auto; user-select:none; touch-action:none; }
+.stage { position:relative; width:100%; max-width:560px; margin:0 auto; user-select:none; touch-action:none; overflow:hidden; border-radius:8px; }
 .stage img { display:block; width:100%; height:auto; border-radius:8px; background:var(--surface2); }
 .spot { position:absolute; border:1.5px dashed rgba(198,255,31,.7); border-radius:3px; cursor:move; }
 .spot.sel { border:2px solid var(--lime); background:rgba(198,255,31,.08); }
 .spot .grip { position:absolute; right:-8px; bottom:-8px; width:16px; height:16px; background:var(--lime); border-radius:4px; cursor:nwse-resize; }
-.spot .tag { position:absolute; left:0; top:-20px; font:600 11px/1 var(--accent); color:var(--limeink); background:var(--lime); padding:3px 5px; border-radius:4px; white-space:nowrap; }
+.spot .tag { position:absolute; left:0; top:0; font:600 11px/1 var(--accent); color:var(--limeink); background:var(--lime); padding:3px 5px; border-radius:4px; white-space:nowrap; }
 .stage.clean .spot { opacity:0; }
 .sample { display:grid; grid-template-columns:repeat(auto-fit,minmax(130px,1fr)); gap:8px; margin:14px auto 0; max-width:560px; }
 .sample label { display:flex; flex-direction:column; gap:4px; font-size:12.5px; color:var(--muted); }
@@ -295,13 +312,23 @@ const CSS = `
 const card = (href: string, img: string, title: string, sub: string) =>
   `<a class="card" href="${href}"><img src="${img}" alt="" loading="lazy" width="340" height="425"><b>${esc(title)}</b><span>${sub}</span></a>`;
 
+function builtInCard(t: Theme, edited: boolean): string {
+  const number = BUILT_IN.indexOf(t) + 1;
+  const action = edited
+    ? `<a class="btn small" href="/dashboard/designs/${esc(t.id)}">Open the edited copy</a>`
+    : builtInDoc(t.id)
+      ? `<form method="post" action="/dashboard/designs/built-in/${esc(t.id)}/edit"><button class="btn small" type="submit">Edit</button></form>`
+      : `<span>Can't be edited here yet${t.id === "calendar" ? ": its day grid changes every month" : ""}.</span>`;
+  return `<div class="card"><img src="/dashboard/designs/built-in/${esc(t.id)}.jpg" alt="" loading="lazy" width="340" height="425"><b>${number}. ${esc(t.label)}</b>${action}</div>`;
+}
+
 export function renderDesignList(designs: StoredDesign[] | "error", fonts: string[], notice: { problem?: string; saved?: string }): string {
   const message = notice.problem
     ? `<p class="problem" role="alert">${esc(notice.problem)}</p>`
     : notice.saved
       ? `<p class="saved" role="status">${esc(notice.saved.startsWith("Deleted") ? notice.saved : `Added ${notice.saved}`)}.</p>`
       : "";
-  const builtIn = THEMES.filter((t) => t.layout !== "layered");
+  const edited = new Set(designs === "error" ? [] : designs.map((d) => d.id));
   const mine =
     designs === "error"
       ? `<p class="problem">Couldn't read the designs from the database just now. Please refresh in a minute.</p>`
@@ -312,6 +339,7 @@ export function renderDesignList(designs: StoredDesign[] | "error", fonts: strin
                 `/dashboard/designs/${esc(d.id)}`,
                 `/dashboard/designs/${esc(d.id)}/preview.jpg?v=${encodeURIComponent(d.updatedAt)}`,
                 d.label,
+                (BUILT_IN.some((t) => t.id === d.id) ? "Built-in, edited · " : "") +
                 `<span class="${d.active ? "on" : "off"}">${d.active ? `On · design ${THEMES.findIndex((t) => t.id === d.id) + 1}` : "Off"}</span> · ${PLAN_LABEL[d.plan]} plan and up`,
               ),
             )
@@ -343,8 +371,8 @@ ${mine}</section>
 <button type="submit">Upload font</button>
 </form></section>
 <section id="built-in"><h2>Built into the bot</h2>
-<p class="intro">The ${builtIn.length} designs written in code, shown with a sample member.</p>
-<div class="cards">${builtIn.map((t) => card(`/dashboard/designs/built-in/${esc(t.id)}.jpg`, `/dashboard/designs/built-in/${esc(t.id)}.jpg`, `${THEMES.indexOf(t) + 1}. ${t.label}`, esc(t.labelFr))).join("")}</div></section>`;
+<p class="intro">The ${BUILT_IN.length} designs written in code, shown with a sample member. Press Edit to make an editable copy: groups keep the built-in version until you switch the copy on.</p>
+<div class="cards">${BUILT_IN.map((t) => builtInCard(t, edited.has(t.id))).join("")}</div></section>`;
   return pageShell({
     title: "yarnOga flyer designs",
     crumb: "Design console",
@@ -357,7 +385,9 @@ ${mine}</section>
 
 export function renderEditor(design: StoredDesign, fonts: string[], warnings: string[], saved: boolean): string {
   const data = JSON.stringify({ id: design.id, label: design.label, labelFr: design.labelFr, plan: design.plan, active: design.active, sortOrder: design.sortOrder, doc: design.doc, fonts, fields: FIELDS, blends: BLENDS }).replace(/</g, "\\u003c");
-  const body = `${warnings.length ? `<div class="notes" role="alert"><b>About this file</b><ul>${warnings.map((w) => `<li>${esc(w)}</li>`).join("")}</ul></div>` : ""}
+  const builtIn = BUILT_IN.find((t) => t.id === design.id);
+  const body = `${builtIn ? `<p class="saved" role="note">Editable copy of built-in design ${BUILT_IN.indexOf(builtIn) + 1}. Switched on, it replaces the built-in version for every group using it. Delete it to go back to the built-in version.</p>` : ""}
+${warnings.length ? `<div class="notes" role="alert"><b>About this file</b><ul>${warnings.map((w) => `<li>${esc(w)}</li>`).join("")}</ul></div>` : ""}
 ${saved ? `<p class="saved" role="status">Saved.</p>` : ""}
 <div class="editor">
 <div class="stage-col">
@@ -394,7 +424,7 @@ ${saved ? `<p class="saved" role="status">Saved.</p>` : ""}
 <button class="btn" type="submit">Upload new version</button></form></div>
 <div class="panel" id="delete"><h3>Delete</h3>
 <form method="post" action="/dashboard/designs/${esc(design.id)}/delete" class="row"><label class="tick"><input type="checkbox" name="confirm"> Yes, delete ${esc(design.label)}</label><button class="btn" type="submit">Delete design</button></form>
-<p class="small">Groups using it go back to the default design.</p></div>
+<p class="small">${builtIn ? "Groups go back to the built-in version." : "Groups using it go back to the default design."}</p></div>
 </div></div>
 <script id="design-data" type="application/json">${data}</script>
 <script>${EDITOR_JS}</script>`;
@@ -539,17 +569,20 @@ const EDITOR_JS = String.raw`
     f.appendChild(top);
     if (l.kind === 'text') {
       f.appendChild(input(l, 'content', 'Words (' + D.fields.map(x => '{' + x + '}').join(' ') + ')', 'textarea', { rebuild: false }));
+      f.appendChild(input(l, 'contentFr', 'French words, if different (spots in curly brackets translate themselves)', 'textarea', { get: () => l.contentFr || '', set: (v) => { if (v.trim()) l.contentFr = v; else delete l.contentFr; } }));
       const g = document.createElement('div'); g.className = 'grid2';
       g.appendChild(input(l, 'font', 'Font', 'select', { options: [...new Set([l.font, ...D.fonts])].map(x => [x, x]) }));
-      g.appendChild(input(l, 'size', 'Biggest size', 'number', { min: 6, max: 600 }));
+      g.appendChild(input(l, 'size', 'Biggest size', 'number', { min: 6, max: 1200 }));
       g.appendChild(input(l, 'align', 'Line up', 'select', { options: [['left','Left'],['center','Centre'],['right','Right']] }));
       g.appendChild(input(l, 'valign', 'In the box', 'select', { options: [['top','Top'],['middle','Middle'],['bottom','Bottom']] }));
       g.appendChild(input(l, 'maxLines', 'Most lines', 'number', { min: 1, max: 12 }));
-      g.appendChild(input(l, 'lineHeight', 'Line spacing', 'number', { min: 0.6, max: 3, step: 0.05 }));
+      g.appendChild(input(l, 'lineHeight', 'Line spacing', 'number', { min: 0.6, max: 5, step: 0.05 }));
       g.appendChild(input(l, 'letterSpacing', 'Letter spacing', 'number', { min: -50, max: 200 }));
       g.appendChild(input(l, 'rotate', 'Turn (degrees)', 'number', { min: -180, max: 180 }));
       f.appendChild(g);
       f.appendChild(input(l, 'uppercase', 'CAPITAL LETTERS', 'check'));
+      f.appendChild(input(l, 'ring', 'Repeat round a circle the size of the box', 'check'));
+      if (l.gradient) f.appendChild(input(l, 'gradient', 'Metallic fade (turn off to use the colour below)', 'check', { get: () => !!l.gradient, set: (v) => { if (!v) delete l.gradient; }, rebuild: true }));
       f.appendChild(colour(l, 'colour', 'Colour'));
       f.appendChild(optional(l, 'stroke', 'Outline', () => ({ colour: '#000000', width: 3 }), (frag) => { frag.appendChild(colour(l, 'colour', 'Outline colour', 'stroke')); frag.appendChild(input(l.stroke, 'width', 'Outline width', 'number', { min: 1, max: 60 })); }));
       f.appendChild(optional(l, 'shadow', 'Shadow', () => ({ colour: 'rgba(0,0,0,0.5)', blur: 12, x: 0, y: 4 }), (frag) => { const s = document.createElement('div'); s.className = 'grid4'; for (const [k, t] of [['blur','Blur'],['x','Across'],['y','Down']]) s.appendChild(input(l.shadow, k, t, 'number')); s.appendChild(input(l.shadow, 'colour', 'Colour', 'text')); frag.appendChild(s); }));
@@ -558,6 +591,11 @@ const EDITOR_JS = String.raw`
       f.appendChild(input(l, 'shape', 'Shape', 'select', { options: shapes, rebuild: true }));
       if (l.shape === 'rect') f.appendChild(input(l, 'radius', 'Rounded corners', 'number', { min: 0, max: 2000 }));
       f.appendChild(input(l, 'cutout', 'Stand the person in front (background removed)', 'check'));
+      f.appendChild(input(l, 'filter', 'Photo effect, e.g. grayscale(1), sepia(0.3), blur(20px)', 'text'));
+      const fx = document.createElement('div'); fx.className = 'grid2';
+      fx.appendChild(input(l, 'focusX', 'Keep more of the left (0) or right (1)', 'range', { min: 0, max: 1, step: 0.05 }));
+      fx.appendChild(input(l, 'focusY', 'Keep more of the top (0) or bottom (1)', 'range', { min: 0, max: 1, step: 0.05 }));
+      f.appendChild(fx);
       if (l.shape !== 'mask') f.appendChild(optional(l, 'ring', 'Ring around it', () => ({ colour: 'accent', width: 12 }), (frag) => { frag.appendChild(colour(l, 'colour', 'Ring colour', 'ring')); frag.appendChild(input(l.ring, 'width', 'Ring width', 'number', { min: 1, max: 200 })); }));
     } else if (l.kind === 'logo') {
       f.appendChild(input(l, 'align', 'Line up', 'select', { options: [['left','Left'],['center','Centre'],['right','Right']] }));
