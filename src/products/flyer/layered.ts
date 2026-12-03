@@ -28,6 +28,8 @@ const artLayer = z.object({
   kind: z.literal("art"),
   /** Where the picture is kept in storage. */
   file: z.string().min(1).max(200),
+  /** The same artwork with its words in French, when it has fixed words drawn in. */
+  fileFr: z.string().max(200).optional(),
   blend: z.enum(BLENDS).default("normal"),
   /** Swapped for the group's own background picture when it has one. */
   background: z.boolean().default(false),
@@ -54,6 +56,11 @@ const photoLayer = z.object({
   /** Stand the person in front using their cut-out (background removed) when there is one. */
   cutout: z.boolean().default(false),
   ring: z.object({ colour, width: z.number().positive().max(200) }).optional(),
+  /** A picture effect on the photo, like "grayscale(1)", "sepia(0.3)" or "blur(40px)". */
+  filter: z.string().max(120).regex(/^[a-z\-]+\([\d.]+(px|%|deg)?\)( [a-z\-]+\([\d.]+(px|%|deg)?\))*$|^$/, "an effect like grayscale(1) or blur(20px)").default(""),
+  /** Which part of the photo stays when it's trimmed to the box: 0 left/top, 1 right/bottom. */
+  focusX: z.number().min(0).max(1).default(0.5),
+  focusY: z.number().min(0).max(1).default(0.25),
 });
 
 const logoLayer = z.object({
@@ -62,7 +69,7 @@ const logoLayer = z.object({
   align: z.enum(["left", "center", "right"]).default("center"),
 });
 
-export const FIELDS = ["name", "firstname", "date", "day", "month", "wish", "group", "happy", "birthday"] as const;
+export const FIELDS = ["name", "firstname", "lastname", "date", "day", "dd", "suffix", "month", "mon", "ordinal", "wish", "group", "happy", "birthday", "happybirthday", "celebration", "birthdayof"] as const;
 export type Field = (typeof FIELDS)[number];
 
 export const FONTS = [
@@ -84,9 +91,14 @@ const textLayer = z.object({
   kind: z.literal("text"),
   /** What it says. {name}, {date} and the other FIELDS are filled in for each member. */
   content: z.string().min(1).max(300),
+  /** The words for French-speaking groups, when they aren't just the spots (which translate themselves). */
+  contentFr: z.string().max(300).optional(),
+  /** Where the box goes for French-speaking groups, when the longer French words move it. */
+  xFr: z.number().finite().optional(),
+  yFr: z.number().finite().optional(),
   font: z.string().min(1).max(80),
   /** The biggest size; long names shrink to fit the box. */
-  size: z.number().min(6).max(600),
+  size: z.number().min(6).max(1200),
   colour,
   align: z.enum(["left", "center", "right"]).default("center"),
   valign: z.enum(["top", "middle", "bottom"]).default("middle"),
@@ -94,11 +106,15 @@ const textLayer = z.object({
   letterSpacing: z.number().min(-50).max(200).default(0),
   /** More than one lets long text (a birthday wish) wrap. */
   maxLines: z.number().int().min(1).max(12).default(1),
-  lineHeight: z.number().min(0.6).max(3).default(1.2),
+  lineHeight: z.number().min(0.6).max(5).default(1.2),
   /** Degrees, clockwise. */
   rotate: z.number().min(-180).max(180).default(0),
   stroke: z.object({ colour, width: z.number().positive().max(60) }).optional(),
   shadow: z.object({ colour: z.string().max(40), blur: z.number().min(0).max(200), x: z.number(), y: z.number() }).optional(),
+  /** A top-to-bottom metallic fade instead of the flat colour; y0 and y1 are measured from the top of the box. */
+  gradient: z.object({ y0: z.number(), y1: z.number(), stops: z.array(z.tuple([z.number().min(0).max(1), colour])).min(2).max(8) }).optional(),
+  /** Repeats the words ("OCTOBER • OCTOBER • …") all the way round a circle the size of the box. */
+  ring: z.boolean().default(false),
 });
 
 export const layerSchema = z.discriminatedUnion("kind", [artLayer, shapeLayer, photoLayer, logoLayer, textLayer]);
@@ -146,17 +162,28 @@ export type AssetLoader = (path: string) => Promise<Uint8Array>;
 export function fieldValues(input: Pick<LayeredInput, "name" | "dateLabel" | "groupName" | "wish" | "lang">): Record<Field, string> {
   const words = flyerWords(input.lang);
   const name = input.name.trim();
-  const { day } = dateOf(input.dateLabel);
+  const first = name.split(/\s+/)[0] ?? name;
+  const { day, month } = dateOf(input.dateLabel);
+  const monthName = words.months[month] ?? "";
   return {
     name,
-    firstname: name.split(/\s+/)[0] ?? name,
+    firstname: first,
+    lastname: name.split(/\s+/).slice(1).join(" "),
     date: input.dateLabel,
     day: String(day),
-    month: input.dateLabel.replace(/\d+(st|nd|rd|th|er)?/gi, "").trim(),
-    wish: input.wish,
+    dd: String(day).padStart(2, "0"),
+    suffix: words.ordinal(day).replace(/^\d+/, ""),
+    month: monthName,
+    mon: monthName.slice(0, 3),
+    ordinal: words.ordinal(day),
+    // The wish writer marks words to stress with **; these designs show it plain.
+    wish: input.wish.replace(/\*\*/g, ""),
     group: input.groupName,
     happy: words.happy,
     birthday: words.birthday,
+    happybirthday: words.happyBirthday,
+    celebration: words.celebration,
+    birthdayof: words.birthdayOf(first),
   };
 }
 
@@ -196,10 +223,11 @@ export async function renderLayered(doc: DesignDoc, input: LayeredInput, load: A
     switch (layer.kind) {
       case "art":
         if (layer.background && ownBackground) {
-          drawCover(ctx, ownBackground, layer.x, layer.y, layer.w, layer.h, 0.5);
+          drawCover(ctx, ownBackground, layer.x, layer.y, layer.w, layer.h, 0.5, 0.5);
         } else {
           ctx.globalCompositeOperation = layer.blend === "normal" ? "source-over" : layer.blend;
-          ctx.drawImage(await cachedImage(layer.file, load), layer.x, layer.y, layer.w, layer.h);
+          const file = input.lang === "fr" && layer.fileFr ? layer.fileFr : layer.file;
+          ctx.drawImage(await cachedImage(file, load), layer.x, layer.y, layer.w, layer.h);
         }
         break;
       case "shape":
@@ -218,7 +246,12 @@ export async function renderLayered(doc: DesignDoc, input: LayeredInput, load: A
         }
         break;
       case "text":
-        drawText(ctx, layer, fillContent(layer.content, values), paint);
+        if (input.lang === "fr") {
+          const moved = { ...layer, x: layer.xFr ?? layer.x, y: layer.yFr ?? layer.y };
+          drawText(ctx, moved, fillContent(layer.contentFr || layer.content, values), paint);
+        } else {
+          drawText(ctx, layer, fillContent(layer.content, values), paint);
+        }
         break;
     }
     ctx.restore();
@@ -275,7 +308,9 @@ async function drawPhoto(ctx: SKRSContext2D, layer: PhotoLayer, photo: Image, cu
     const ch = cutout.height * s;
     o.drawImage(cutout, (own.width - cw) / 2, own.height - ch, cw, ch);
   } else {
-    drawCover(o, photo, 0, 0, own.width, own.height, 0.25);
+    if (layer.filter) o.filter = layer.filter;
+    drawCover(o, photo, 0, 0, own.width, own.height, layer.focusY, layer.focusX);
+    o.filter = "none";
   }
   if (!cutout) {
     o.globalCompositeOperation = "destination-in";
@@ -293,12 +328,12 @@ async function drawPhoto(ctx: SKRSContext2D, layer: PhotoLayer, photo: Image, cu
   ctx.drawImage(own, x, y, w, h);
 }
 
-/** Fills the box with the picture, trimming what spills over; `top` says how much of the trim comes off the top. */
-function drawCover(ctx: SKRSContext2D, img: Image, x: number, y: number, w: number, h: number, top: number) {
+/** Fills the box with the picture, trimming what spills over; `top` and `left` say how much of the trim comes off the top and left. */
+function drawCover(ctx: SKRSContext2D, img: Image, x: number, y: number, w: number, h: number, top: number, left: number) {
   const scale = Math.max(w / img.width, h / img.height);
   const sw = w / scale;
   const sh = h / scale;
-  ctx.drawImage(img, (img.width - sw) / 2, (img.height - sh) * top, sw, sh, x, y, w, h);
+  ctx.drawImage(img, (img.width - sw) * left, (img.height - sh) * top, sw, sh, x, y, w, h);
 }
 
 /** Splits text into at most maxLines lines that fit the width; null when it doesn't fit. */
@@ -323,6 +358,7 @@ function wrap(ctx: SKRSContext2D, text: string, width: number, maxLines: number)
 export function drawText(ctx: SKRSContext2D, layer: TextLayer, raw: string, paint: (c: string) => string) {
   const text = layer.uppercase ? raw.toUpperCase() : raw;
   if (!text.trim()) return;
+  if (layer.ring) return drawRing(ctx, layer, text, paint);
   const cx = layer.x + layer.w / 2;
   const cy = layer.y + layer.h / 2;
   ctx.translate(cx, cy);
@@ -363,8 +399,41 @@ export function drawText(ctx: SKRSContext2D, layer: TextLayer, raw: string, pain
       ctx.lineJoin = "round";
       ctx.strokeText(line, x, y);
     }
-    ctx.fillStyle = paint(layer.colour);
+    ctx.fillStyle = fillFor(ctx, layer, paint);
     ctx.fillText(line, x, y);
     y += lineH;
+  }
+}
+
+function fillFor(ctx: SKRSContext2D, layer: TextLayer, paint: (c: string) => string) {
+  if (!layer.gradient) return paint(layer.colour);
+  const g = ctx.createLinearGradient(0, layer.gradient.y0, 0, layer.gradient.y1);
+  for (const [at, c] of layer.gradient.stops) g.addColorStop(at, paint(c));
+  return g;
+}
+
+/** The words repeated round the circle that fits the box, letters standing out from the centre. */
+function drawRing(ctx: SKRSContext2D, layer: TextLayer, text: string, paint: (c: string) => string) {
+  const r = Math.min(layer.w, layer.h) / 2;
+  const cx = layer.x + layer.w / 2;
+  const cy = layer.y + layer.h / 2;
+  ctx.font = `${layer.size}px "${layer.font}"`;
+  const unit = `${text} • `;
+  const n = Math.max(1, Math.floor((2 * Math.PI * r) / ctx.measureText(unit).width));
+  const spare = 2 * Math.PI * r - n * ctx.measureText(unit).width;
+  const gap = spare / [...unit.repeat(n)].length;
+  let a = -Math.PI / 2 + (layer.rotate * Math.PI) / 180;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "alphabetic";
+  ctx.fillStyle = paint(layer.colour);
+  for (const ch of unit.repeat(n)) {
+    const w = ctx.measureText(ch).width + gap;
+    a += w / 2 / r;
+    ctx.save();
+    ctx.translate(cx + Math.cos(a) * r, cy + Math.sin(a) * r);
+    ctx.rotate(a + Math.PI / 2);
+    ctx.fillText(ch, 0, 0);
+    ctx.restore();
+    a += w / 2 / r;
   }
 }

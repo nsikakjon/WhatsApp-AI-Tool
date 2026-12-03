@@ -205,7 +205,7 @@ export function importPsd(bytes: Uint8Array, opts: { fonts?: string[] } = {}): I
           files.set(mask, c.encodeSync("png"));
         }
       }
-      layers.push({ kind: "photo", id: newId("photo"), name, ...b, opacity, hidden: false, shape, radius: 0, mask, cutout: spot === "cutout" || /cut-?out/i.test(name) });
+      layers.push({ kind: "photo", id: newId("photo"), name, ...b, opacity, hidden: false, shape, radius: 0, mask, cutout: spot === "cutout" || /cut-?out/i.test(name), filter: "", focusX: 0.5, focusY: 0.25 });
       return;
     }
     if (spot === "logo") {
@@ -280,6 +280,7 @@ export function importPsd(bytes: Uint8Array, opts: { fonts?: string[] } = {}): I
       maxLines: Math.max(lines, /\{wish\}/i.test(content) ? 6 : 1),
       lineHeight: 1.2,
       rotate: 0,
+      ring: false,
       stroke: strokeFx ? { colour: hex(strokeFx.color) ?? "#000000", width: Math.max(1, (strokeFx.size?.value ?? 2) * scale) } : undefined,
       shadow,
     };
