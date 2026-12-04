@@ -29,6 +29,8 @@ export interface SupportChatDeps {
   perVisitorDailyLimit: number;
   /** Questions for everyone together per day. */
   dailyLimit: number;
+  /** True while all of yarnOga is paused from the dashboard: the chat says it's on a short break. */
+  paused?: () => Promise<boolean>;
   now?: () => Date;
   log?: Pick<Console, "warn" | "error">;
 }
@@ -48,6 +50,7 @@ const UNCLEAR =
   "Sorry, I didn't catch that. Ask me what yarnOga does, what it costs, or how to fix something with your assistant. You can also tap *Talk to a person*.";
 const FAILED = "I couldn't answer that just now. Tap *Talk to a person* and the yarnOga team will get back to you, or continue on WhatsApp.";
 const DEMO = "To see what your customers would see, try the yarnOga Demo Shop on WhatsApp. Tap the button below and send *demo*.";
+const PAUSED = "yarnOga is taking a short break and will be back soon. Please check back a little later, or tap *Talk to a person* and the team will get back to you.";
 const TEAM = "The yarnOga team can help with that. Leave your name, your WhatsApp number or email, and what you need, and they'll get back to you.";
 
 export function createSupportChat(deps: SupportChatDeps) {
@@ -79,6 +82,7 @@ export function createSupportChat(deps: SupportChatDeps) {
 
     const message = text(body.message, MAX_MESSAGE);
     if (!message) return c.json({ error: "Type your question first." }, 400);
+    if (await deps.paused?.()) return c.json({ text: PAUSED } satisfies ChatAnswer);
 
     const verdict = questions.take(visitorId(c.req.header("x-forwarded-for")), now());
     if (verdict !== "ok") {

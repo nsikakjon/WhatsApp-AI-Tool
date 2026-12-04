@@ -103,7 +103,8 @@ import { createClaudeSummariser } from "./products/site/summarise.js";
 import { createLeadQualifier } from "./products/leads/index.js";
 import { createSupabaseLeadStore } from "./products/leads/store.js";
 import { createClaudeLeadUnderstander } from "./products/leads/understand.js";
-import { runEvery } from "./core/schedule.js";
+import { runEvery as runAlways } from "./core/schedule.js";
+import { createServicePause, createSupabaseServicePauseStore } from "./core/service-pause.js";
 import { createEmailAsker, withEmailReplies } from "./core/email/ask.js";
 import { resendSender } from "./core/email/resend.js";
 import { emailLinks } from "./core/email/routes.js";
@@ -202,6 +203,15 @@ const config = loadConfig();
 const supabase = createClient(config.supabase.url, config.supabase.serviceRoleKey, {
   auth: { persistSession: false },
 });
+
+// The master on/off switch on /dashboard. While yarnOga is paused, scheduled
+// sends skip their turn and carry on once it's back on. Housekeeping that
+// sends nobody anything uses runAlways.
+const servicePause = createServicePause(createSupabaseServicePauseStore(supabase));
+const runEvery = (intervalMs: number, task: () => Promise<void>) =>
+  runAlways(intervalMs, async () => {
+    if (!(await servicePause.isPaused())) await task();
+  });
 
 // What each number costs us in AI and voice notes, for the dashboard (SHOP_COSTS).
 const usage = config.shopCosts
@@ -630,7 +640,7 @@ const orderLinkFor = (businessId: string) =>
 // Files customers send, kept with their orders (QUOTE_CUSTOMER_FILES, migration 0085), for 90 days.
 const customerFilesFor = (businessId: string) => (config.quoteCustomerFiles ? createSupabaseCustomerFiles(supabase, businessId) : undefined);
 if (config.quoteCustomerFiles) {
-  runEvery(24 * 60 * 60 * 1000, async () => {
+  runAlways(24 * 60 * 60 * 1000, async () => {
     const gone = await deleteOldCustomerFiles(supabase, new Date());
     if (gone) console.log(`Deleted ${gone} customer files older than 90 days`);
   });
@@ -1143,7 +1153,7 @@ const health: HealthDeps = {
   },
 };
 const watchdog = createWatchdog({ ...health, alerter });
-runEvery(5 * 60 * 1000, async () => {
+runAlways(5 * 60 * 1000, async () => {
   await watchdog();
 });
 
@@ -1722,6 +1732,7 @@ const app = createApp({
   usage,
   adLeads: config.adLeads ? createSupabaseAdLeads(supabase) : undefined,
   ownerReplyPauseMinutes: config.ownerReplyPauseMinutes,
+  servicePaused: () => servicePause.isPaused(),
   // A file sent while the owner handles the chat is still kept for the inbox (QUOTE_CUSTOMER_FILES).
   whilePaused: config.quoteCustomerFiles && config.activeProduct === "quote"
     ? async (msg, contactId, downloadMedia) => {
@@ -1748,6 +1759,7 @@ const app = createApp({
 }, config.dashboard
   ? {
       password: config.dashboard.password,
+      servicePause,
       stats: createSupabaseStats(supabase, dashboardNumbers),
       costs: config.shopCosts
         ? createSupabaseShopCosts(supabase, {
@@ -2026,6 +2038,7 @@ const app = createApp({
         origins: config.supportChat.origins,
         perVisitorDailyLimit: config.supportChat.perVisitorDailyLimit,
         dailyLimit: config.supportChat.dailyLimit,
+        paused: () => servicePause.isPaused(),
       }
     : undefined,
   flyerGroupPage:
@@ -2139,7 +2152,7 @@ if (botTest.status === "on") {
 // Every 5 minutes, send any birthday flyers that are due to group admins.
 if (flyerBot && flyerDelivery) runEvery(5 * 60 * 1000, () => flyerBot.sendDueBirthdays(new Date(), flyerDelivery));
 
-if (broadcastTemplates) runEvery(60 * 60 * 1000, () => broadcastTemplates.sweep());
+if (broadcastTemplates) runAlways(60 * 60 * 1000, () => broadcastTemplates.sweep());
 
 // Every 5 minutes, tell customers waiting on a sold-out option that it's back.
 if (stockAlerts) {

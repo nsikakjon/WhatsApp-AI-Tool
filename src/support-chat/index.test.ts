@@ -43,6 +43,13 @@ function post(app: ReturnType<typeof createSupportChat>, path: string, body: unk
 }
 
 describe("website support chat", () => {
+  it("says yarnOga is on a short break, without asking the AI, while it's paused", async () => {
+    const { app, asked } = chat({ kind: "answer", text: "unused" }, { paused: async () => true });
+    const res = await post(app, "/", { message: "Hello?" });
+    expect((await res.json()).text).toMatch(/short break/);
+    expect(asked).toEqual([]);
+  });
+
   it("answers with the yarnOga support AI, told it's on the website, with the chat so far", async () => {
     const { app, asked } = chat({ kind: "answer", text: "yarnOga answers your customers on WhatsApp." });
     const res = await post(app, "/", {
