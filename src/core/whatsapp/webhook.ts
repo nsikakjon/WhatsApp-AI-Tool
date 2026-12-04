@@ -10,6 +10,7 @@ import { canMessageFreely, sendImageAndRecord, sendLocationAndRecord, sendNotice
 import { extractFailedDeliveries, extractMessages, extractNumberAccounts, extractOwnerReplies } from "./parse.js";
 import { isPhoneNumber } from "./ids.js";
 import { isValidSignature } from "./signature.js";
+import { PAUSED_TEXT, PAUSED_TEXT_FR } from "../service-pause.js";
 import type { IncomingMessage, OwnerReply } from "./types.js";
 
 export interface WebhookDeps {
@@ -43,6 +44,12 @@ export interface WebhookDeps {
    */
   whilePaused?: (msg: IncomingMessage, contactId: string, downloadMedia: (mediaId: string) => Promise<{ data: Blob; mimeType: string }>) => Promise<void>;
   /**
+   * True while all of yarnOga is paused from the dashboard (core/service-pause.ts).
+   * Messages are still saved, but each person only gets a "back soon" reply,
+   * at most once every few hours.
+   */
+  servicePaused?: () => Promise<boolean>;
+  /**
    * What a customer is sent when their message can't be answered (the bot
    * crashed or its reply couldn't be sent). Default: FALLBACK_TEXT.
    */
@@ -65,6 +72,7 @@ export function createWhatsAppWebhook(webhookDeps: WebhookDeps) {
   // Every WhatsApp call is tried again when it fails for a passing reason
   // (WhatsApp busy, a dropped connection), so a hiccup doesn't lose a reply.
   const deps: WebhookDeps = { ...webhookDeps, whatsapp: retryingClient(webhookDeps.whatsapp, delays, log) };
+  const pausedNotices = new Map<string, number>();
   const app = new Hono();
 
   // GET: Meta calls this once when you save the webhook URL in the dashboard,
@@ -114,7 +122,7 @@ export function createWhatsAppWebhook(webhookDeps: WebhookDeps) {
 
     for (const msg of extractMessages(payload)) {
       try {
-        await handleMessage(deps, msg, log);
+        await handleMessage(deps, msg, log, pausedNotices);
       } catch (err) {
         // Log and carry on. We still answer 200 so Meta doesn't keep retrying
         // a message that will fail the same way every time.
@@ -141,6 +149,7 @@ async function handleMessage(
   deps: WebhookDeps,
   msg: IncomingMessage,
   log: Pick<Console, "info" | "warn" | "error">,
+  pausedNotices: Map<string, number>,
 ) {
   // Someone we know by phone number who now hides it behind a username:
   // carry on under the number we have, so their orders and settings follow them.
@@ -177,6 +186,21 @@ async function handleMessage(
         log.error(`Couldn't keep message ${msg.waMessageId} from a chat the owner is handling:`, err),
       );
     }
+    return;
+  }
+
+  if (await deps.servicePaused?.()) {
+    const key = `${contactId}:${msg.businessNumberId ?? ""}`;
+    const at = now(deps).getTime();
+    const last = pausedNotices.get(key);
+    if (last !== undefined && at - last < PAUSED_NOTICE_GAP_MS) {
+      log.info(`Message ${msg.waMessageId} from ${mask(msg.from)}: yarnOga is paused, already told them`);
+      return;
+    }
+    pausedNotices.set(key, at);
+    log.info(`Message ${msg.waMessageId} from ${mask(msg.from)}: yarnOga is paused, sending the back-soon reply`);
+    const text = guessLanguage(msg.text) === "fr" ? PAUSED_TEXT_FR : PAUSED_TEXT;
+    await sendReply(deps, msg.from, contactId, { text }, msg.businessNumberId, log);
     return;
   }
 
@@ -522,6 +546,9 @@ async function transcribeVoiceNote(
 function mask(waId: string): string {
   return `...${waId.slice(-4)}`;
 }
+
+// While yarnOga is paused, someone who keeps writing is told again after this long.
+const PAUSED_NOTICE_GAP_MS = 6 * 3_600_000;
 
 // How many earlier messages a product sees, so it can follow the conversation.
 const HISTORY_LIMIT = 10;

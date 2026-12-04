@@ -24,6 +24,7 @@ import { parseProgress, parseVisitForm, pickDay, renderTally, summariseTally, TA
 import type { WebsiteStatsSource } from "./visits.js";
 import { createDesignConsole } from "./designs.js";
 import type { DesignStore } from "../products/flyer/designs-store.js";
+import type { ServicePause } from "../core/service-pause.js";
 import { exchangeTikTokCode, tiktokAuthorizeUrl, type TikTokApp } from "./tiktok.js";
 
 // The owner's analytics page at /dashboard. Sign in on /dashboard/login with
@@ -62,6 +63,8 @@ export interface DashboardDeps {
   numberQueue?: boolean;
   /** Flyer designs made in the design console at /dashboard/designs (runs with the flyer bot). */
   designs?: DesignStore;
+  /** The master on/off switch that pauses all of yarnOga (migration 0105). */
+  servicePause?: ServicePause;
   /** The TikTok developer app, for the one-time connect button. */
   tiktokApp?: TikTokApp;
   fetch?: typeof fetch;
@@ -79,7 +82,7 @@ export function createDashboard(deps: DashboardDeps) {
     c.header("Cache-Control", "no-store");
     try {
       const now = deps.now?.() ?? new Date();
-      const [stats, socials, website, analytics, money, costs, ads, balance] = await Promise.all([
+      const [stats, socials, website, analytics, money, costs, ads, balance, serviceSwitch] = await Promise.all([
         deps.stats.load(now),
         deps.socials?.load(now) ?? [],
         // A website problem (say, the table isn't created yet) mustn't hide everything else.
@@ -113,6 +116,13 @@ export function createDashboard(deps: DashboardDeps) {
               log.error("Balance sheet failed to load:", err);
               return "error" as const;
             }),
+        deps.servicePause
+          ?.pausedSince()
+          .then((pausedSince) => ({ pausedSince }))
+          .catch((err) => {
+            log.error("The on/off switch failed to load:", err);
+            return "error" as const;
+          }),
       ]);
       const problem = c.req.query("problem")?.slice(0, 200);
       const editId = Number(c.req.query("edit")) || undefined;
@@ -134,12 +144,31 @@ export function createDashboard(deps: DashboardDeps) {
           tallySheet: Boolean(deps.tally),
           partners: Boolean(deps.partners),
           flyerSupport: Boolean(deps.flyers),
+          serviceSwitch,
         }),
       );
     } catch (err) {
       log.error("Dashboard failed to load:", err);
       return c.text("The dashboard couldn't read the database just now. Please refresh in a minute.", 500);
     }
+  });
+
+  // The master on/off switch. Pausing needs the "I understand" box ticked.
+  app.post("/switch", async (c) => {
+    if (!deps.servicePause || !fromDashboard(c.req.header("origin"), c.req.header("referer"), c.req.header("host"))) {
+      return c.text("Not allowed.", 403);
+    }
+    const form = await c.req.parseBody();
+    const pause = form.paused === "yes";
+    if (pause && form.sure !== "yes") return c.redirect("/dashboard#switch", 303);
+    try {
+      await deps.servicePause.set(pause);
+      log.info?.(pause ? "yarnOga paused from the dashboard" : "yarnOga switched back on from the dashboard");
+    } catch (err) {
+      log.error("Couldn't flip the on/off switch:", err);
+      return c.text("Couldn't change the switch just now. If migration 0105 hasn't been run, run it in Supabase, then try again.", 500);
+    }
+    return c.redirect("/dashboard#switch", 303);
   });
 
   // Adding, editing and removing profit and loss entries. The browser re-sends the

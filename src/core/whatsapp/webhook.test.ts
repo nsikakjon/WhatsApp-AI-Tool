@@ -9,6 +9,7 @@ import type { AdLeadStore } from "../ads.js";
 import type { BotPause, MessageStore } from "../db/store.js";
 import type { WhatsAppClient } from "./client.js";
 import { FALLBACK_TEXT, isTransient, retryingClient } from "./webhook.js";
+import { PAUSED_TEXT } from "../service-pause.js";
 import type { IncomingMessage } from "./types.js";
 
 const APP_SECRET = "test-secret";
@@ -85,6 +86,7 @@ function setup(
     usage?: UsageMeter;
     adLeads?: AdLeadStore;
     seenAccount?: (phoneNumberId: string, accountId: string) => void;
+    servicePaused?: () => Promise<boolean>;
     log?: typeof silent;
   } = {},
 ) {
@@ -205,6 +207,27 @@ describe("GET /webhooks/whatsapp (Meta verification)", () => {
 });
 
 describe("POST /webhooks/whatsapp (incoming messages)", () => {
+  it("while yarnOga is paused, saves the message and says back soon once instead of running the bot", async () => {
+    let paused = true;
+    let at = new Date("2026-12-04T09:00:00Z");
+    const { app, sent } = setup(echoProduct, undefined, undefined, { servicePaused: async () => paused, now: () => at });
+    for (const [id, text] of [["wamid.p1", "Hello"], ["wamid.p2", "Anyone there?"]]) {
+      const body = textWebhook(id!, text!);
+      expect((await post(app, body, sign(body))).status).toBe(200);
+    }
+    expect(sent).toEqual([{ to: "2348012345678", body: PAUSED_TEXT }]);
+
+    at = new Date("2026-12-04T15:30:00Z");
+    const later = textWebhook("wamid.p3", "Still closed?");
+    await post(app, later, sign(later));
+    expect(sent.map((s) => s.body)).toEqual([PAUSED_TEXT, PAUSED_TEXT]);
+
+    paused = false;
+    const back = textWebhook("wamid.p4", "Hi");
+    await post(app, back, sign(back));
+    expect(sent.at(-1)).toEqual({ to: "2348012345678", body: "You said: Hi" });
+  });
+
   it("replies with an echo to a signed text message", async () => {
     const { app, sent, outbound, contacts } = setup();
     const body = textWebhook("wamid.1", "Hello");

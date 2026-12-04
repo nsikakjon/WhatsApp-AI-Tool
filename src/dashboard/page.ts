@@ -606,10 +606,12 @@ export interface DashboardView {
   tallySheet?: boolean;
   partners?: boolean;
   flyerSupport?: boolean;
+  /** The master on/off switch: when yarnOga was paused (null while it's on). */
+  serviceSwitch?: { pausedSince: Date | null } | "error";
 }
 
 export function renderDashboard(s: DashboardStats, view: DashboardView = {}): string {
-  const { tab = "overview", show, socials: socialAccounts = [], website, analytics, profit, balance, costs, ads, planEditor, designConsole, numberQueue, tallySheet, partners, flyerSupport } = view;
+  const { tab = "overview", show, socials: socialAccounts = [], website, analytics, profit, balance, costs, ads, planEditor, designConsole, numberQueue, tallySheet, partners, flyerSupport, serviceSwitch } = view;
   const w = s.whatsapp;
   const f = s.flyers;
   const q = s.quotes;
@@ -810,11 +812,29 @@ ${tile("Handed to an agent", num(l.handedOff), "all time")}
     heading: "yarn<b>Oga</b> analytics",
     badge: "Live from the database",
     nav,
-    body: `${tab === "overview" ? `<div class="tiles glance" aria-label="At a glance">${glanceTiles}</div>` : ""}
+    body: `${switchPanel(serviceSwitch, tab === "overview")}${tab === "overview" ? `<div class="tiles glance" aria-label="At a glance">${glanceTiles}</div>` : ""}
 ${partsNav}${part?.[2] ?? ""}
 <footer>Refresh the page for the latest numbers. "Last 30 days" and "this week" count back from the moment the page loaded.</footer>`,
     css: DASHBOARD_CSS,
   });
+}
+
+/** The master on/off switch. While paused it shows on every tab; while on, only on Overview. */
+function switchPanel(state: DashboardView["serviceSwitch"], overview: boolean): string {
+  if (state === undefined) return "";
+  if (state === "error") {
+    return overview ? `<section id="switch" class="switch off"><h2>On/off switch</h2><p class="intro">The switch couldn't load. If migration 0105 hasn't been run yet, run it in Supabase first.</p></section>` : "";
+  }
+  if (state.pausedSince) {
+    return `<section id="switch" class="switch off"><div><h2>yarnOga is paused</h2><p class="intro">Since ${esc(lagosTime(state.pausedSince))}, Lagos time. Customers on every number and the website chat are told you'll be back soon. Reminders, broadcasts, birthday flyers and monthly charges are waiting until you switch back on.</p></div>
+<form method="post" action="/dashboard/switch"><input type="hidden" name="paused" value="no"><button type="submit" class="go">Switch yarnOga back on</button></form></section>`;
+  }
+  if (!overview) return "";
+  return `<section id="switch" class="switch on"><div><h2>yarnOga is on</h2><p class="intro">Every WhatsApp number, the flyer bot and the website chat are answering.</p></div>
+<details><summary>Pause everything</summary><form method="post" action="/dashboard/switch">
+<p class="intro">While paused, anyone who messages any yarnOga number (yours and every shop's) or the website chat gets one short "we're taking a short break, back soon" reply, and their message is saved. Reminders, broadcasts, birthday flyers, monthly charges and emails wait. Payments people already made still go through. Nothing changes in Railway or Meta.</p>
+<label><input type="checkbox" name="sure" value="yes" required> I understand nobody gets real answers until I switch it back on</label>
+<input type="hidden" name="paused" value="yes"><button type="submit" class="stop">Pause yarnOga now</button></form></details></section>`;
 }
 
 const DASHBOARD_CSS = `@media (min-width:900px) { .glance { grid-template-columns:repeat(3,1fr); } }
@@ -854,6 +874,17 @@ table.balance details table { max-width:none; }
 table.balance + table.balance { margin-top:12px; }
 .pair + table.balance { margin-top:12px; }
 .problem-cell { color:var(--red); }
-.entry .buttons { grid-column:1 / -1; display:flex; align-items:center; gap:18px; }`;
+.entry .buttons { grid-column:1 / -1; display:flex; align-items:center; gap:18px; }
+.switch { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:16px; padding:18px 20px; border-radius:14px; margin-bottom:18px; }
+.switch h2 { margin:0 0 4px; }
+.switch.on { background:var(--limesoft); border:1px solid rgba(198,255,31,.25); }
+.switch.off { background:var(--redsoft); border:1px solid rgba(255,138,122,.4); }
+.switch details { flex-basis:100%; }
+.switch details > summary { display:inline-block; cursor:pointer; color:var(--red); font:600 14px/1 var(--accent); }
+.switch form { display:grid; gap:12px; margin-top:4px; }
+.switch label { display:flex; gap:10px; align-items:flex-start; font-size:14px; }
+.switch button { justify-self:start; font:600 15px/1 var(--accent); border:0; border-radius:10px; padding:13px 22px; cursor:pointer; }
+.switch button.go { background:var(--lime); color:var(--limeink); }
+.switch button.stop { background:var(--red); color:#1a0703; }`;
 
 export { pageShell };
