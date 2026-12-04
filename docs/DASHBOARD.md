@@ -59,6 +59,37 @@ Nothing on the page is estimated, except the shop costs below. Every other numbe
 The dashboard only reads, except for the profit and loss entries and
 balance sheet lines you add, edit or remove yourself.
 
+## The on/off switch
+
+At the top of Overview is a switch that pauses all of yarnOga at once, for
+example during an outage, a Meta problem or a holiday. Tap **Pause everything**,
+tick the "I understand" box and tap **Pause yarnOga now**. While paused, a red
+"yarnOga is paused" bar shows on every tab with a **Switch yarnOga back on**
+button.
+
+While paused:
+
+- Anyone who messages any yarnOga number (the flyer line, the quotes line,
+  KahnPrints and every connected shop) gets one short "we're taking a short
+  break, back soon" reply (in French if they wrote in French), and again only
+  if they're still writing 6 hours later. Their messages are saved, so the
+  inbox and owner app still show them.
+- The website support chat says the same and doesn't call the AI. "Talk to a
+  person" still reaches the team.
+- Scheduled sends wait: payment and quote reminders, broadcasts, birthday
+  flyers, daily site reports, appointment and guest reminders, monthly
+  charges, renewal reminders, morning summaries and emails. They carry on at
+  their next run after you switch back on. Morning summaries and birthday
+  flyers are for a given day, so a pause that covers the whole day skips them.
+- Still working: payments someone already made (and their receipts), messages
+  a person sends by hand from the inbox or owner app, the dashboard and
+  health checks. Meta's webhooks still get their usual answer, so nothing in
+  Meta or Railway changes.
+
+The switch is kept in the database (migration `0105_service_pause.sql`), so it
+stays as you left it through deploys. A change takes up to 15 seconds to reach
+every bot.
+
 ## Profit and loss
 
 The top section is yarnOga's own money: what it has cost and what it has

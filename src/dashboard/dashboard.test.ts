@@ -107,6 +107,36 @@ describe("dashboard page", () => {
     expect((await app.request("/login", form("secret", "https://evil.example"))).headers.get("location")).toBe("/dashboard");
   });
 
+  it("pauses all of yarnOga only with the box ticked, shows it on every tab, and switches back on", async () => {
+    let paused: Date | null = null;
+    const switched = createDashboard({
+      password: "secret",
+      stats: { load: async () => sampleStats() },
+      now: () => NOW,
+      log: { error() {}, info() {} },
+      servicePause: {
+        isPaused: async () => paused !== null,
+        pausedSince: async () => paused,
+        set: async (on) => {
+          paused = on ? NOW : null;
+        },
+      },
+    });
+    const auth = { Authorization: `Basic ${btoa("jay:secret")}` };
+    const flip = (fields: Record<string, string>, origin = "http://localhost") =>
+      switched.request("http://localhost/switch", { method: "POST", headers: { ...auth, Origin: origin, Host: "localhost", "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams(fields) });
+
+    expect(await (await switched.request("/", { headers: auth })).text()).toContain("yarnOga is on");
+    expect((await flip({ paused: "yes" }, "https://evil.example")).status).toBe(403);
+    await flip({ paused: "yes" });
+    expect(paused).toBeNull();
+    expect((await flip({ paused: "yes", sure: "yes" })).status).toBe(303);
+    expect(paused).toEqual(NOW);
+    expect(await (await switched.request("/?tab=money", { headers: auth })).text()).toContain("yarnOga is paused");
+    await flip({ paused: "no" });
+    expect(paused).toBeNull();
+  });
+
   it("shows live numbers with the right password", async () => {
     const res = await app.request("/?tab=products", { headers: { Authorization: `Basic ${btoa("jay:secret")}` } });
     expect(res.status).toBe(200);
