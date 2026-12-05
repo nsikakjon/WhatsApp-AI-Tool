@@ -50,6 +50,8 @@ export interface DirectoryStore {
   save(businessId: string, change: Partial<Pick<Listing, "listed" | "category" | "area" | "city">>): Promise<void>;
   /** Every business on the directory now, newest first. */
   entries(): Promise<DirectoryEntry[]>;
+  /** True once only: for an unlisted business that hasn't been offered a listing yet, marking it offered. */
+  claimOffer(businessId: string): Promise<boolean>;
 }
 
 /** One card on the directory. */
@@ -171,6 +173,14 @@ export function createDirectoryOwner(opts: {
   };
 
   return {
+    /**
+     * One line inviting an owner who isn't listed onto the directory, added to
+     * the first reply the owner gets from their bot. Once per business, ever.
+     */
+    async offerOnce(): Promise<string | null> {
+      const claimed = await opts.store.claimOffer(opts.businessId).catch(() => false);
+      return claimed ? `New and free: put ${opts.businessName} on the yarnOga directory, so people near you find your shop page. Send *list me* to start.` : null;
+    },
     async ownerCommand(msg: IncomingMessage): Promise<Reply | null> {
       const text = (msg.text ?? "").trim();
       if (!text) return null;
@@ -264,6 +274,17 @@ export function createSupabaseDirectory(db: SupabaseClient): DirectoryStore {
       }
       const { error } = await db.from("quote_businesses").update(row).eq("id", businessId);
       if (error) throw new Error(`saving the directory listing failed: ${error.message}`);
+    },
+    async claimOffer(businessId) {
+      const { data, error } = await db
+        .from("quote_businesses")
+        .update({ directory_offer_sent_at: new Date().toISOString() })
+        .eq("id", businessId)
+        .eq("directory_listed", false)
+        .is("directory_offer_sent_at", null)
+        .select("id");
+      if (error) throw new Error(`marking the directory offer failed: ${error.message}`);
+      return (data ?? []).length > 0;
     },
     async entries() {
       const { data, error } = await db

@@ -3,7 +3,7 @@ import type { Product, ProductContext } from "../../core/product.js";
 import type { IncomingMessage } from "../../core/whatsapp/types.js";
 import type { Signup } from "./chat-signup.js";
 import type { DirectoryStore, Listing } from "./directory.js";
-import { phoneDigits, withListingSignup, type ListingSignup, type ListingSignupStore } from "./listing-signup.js";
+import { listingNudge, phoneDigits, sendListingNudges, withListingSignup, type ListingSignup, type ListingSignupStore } from "./listing-signup.js";
 
 const LINE = "line-1";
 const OWNER = "2348031234567";
@@ -34,6 +34,12 @@ function setup(opts: { owned?: { id: string; name: string; whatsappNumber: strin
     async setNumber(id, digits) {
       numbers.set(id, digits);
     },
+    async quiet() {
+      return [];
+    },
+    async claimNudge() {
+      return true;
+    },
   };
   const directory: DirectoryStore = {
     async get(id) {
@@ -44,6 +50,9 @@ function setup(opts: { owned?: { id: string; name: string; whatsappNumber: strin
     },
     async entries() {
       return [];
+    },
+    async claimOffer() {
+      return false;
     },
   };
   const inner: Product = { name: "line", handle: async (m) => ({ text: `inner: ${m.text}` }) };
@@ -157,5 +166,42 @@ describe("List my business", () => {
     expect((await t.say("hi"))?.text).toBe("inner: hi");
     const elsewhere = await t.say("list my business", { businessNumberId: "other" });
     expect(elsewhere?.text).toBe("inner: list my business");
+  });
+});
+
+describe("reminders for unfinished listings", () => {
+  const row = (over: Partial<ListingSignup>): ListingSignup => ({
+    waId: OWNER,
+    step: "place",
+    businessId: null,
+    businessName: "Ada's Prints",
+    category: "printing",
+    area: null,
+    city: null,
+    whatsappNumber: null,
+    source: null,
+    updatedAt: new Date("2026-12-07T08:00:00Z"),
+    ...over,
+  });
+
+  it("names the business and the question they stopped at, with a way out", () => {
+    const text = listingNudge(row({}));
+    expect(text).toContain("*Ada's Prints*");
+    expect(text).toContain("which area and city");
+    expect(text).toContain("cancel");
+  });
+
+  it("sends one each, in Lagos daytime only, never to the team's number", async () => {
+    const sent: string[] = [];
+    const claimed = new Set<string>();
+    const store = {
+      quiet: async () => [row({}), row({ waId: "2340000000000" }), row({ waId: "2348000000001", step: "number" })],
+      claimNudge: async (waId: string) => (claimed.has(waId) ? false : (claimed.add(waId), true)),
+    };
+    const send = { store, sendText: async (to: string) => void sent.push(to), alertWaId: "2340000000000", log: { error: () => undefined } };
+    expect(await sendListingNudges({ ...send, now: new Date("2026-12-07T13:00:00Z") })).toBe(2);
+    expect(await sendListingNudges({ ...send, now: new Date("2026-12-07T13:15:00Z") })).toBe(0);
+    expect(await sendListingNudges({ ...send, now: new Date("2026-12-07T21:00:00Z") })).toBe(0);
+    expect(sent).toEqual([OWNER, "2348000000001"]);
   });
 });

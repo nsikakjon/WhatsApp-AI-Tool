@@ -157,6 +157,8 @@ export interface ShopDeps {
   publicUrl: string;
   /** What links people share start with, e.g. https://yarnoga.com/s (SHOP_LINK_BASE). */
   linkBase: string;
+  /** The "List my business" chat for the footer's "Get your own free shop page" (QUOTE_DIRECTORY). */
+  freeShopLink?: () => string | null;
   now?: () => Date;
   log?: Pick<Console, "error">;
 }
@@ -889,6 +891,7 @@ ${products.length > 0
           url: `${base}/shop/${slug}`,
         },
         theme,
+        deps.freeShopLink?.() ?? null,
       ),
     );
   });
@@ -1000,6 +1003,8 @@ function shell(
   body: unknown,
   meta: { description: string; image: string; url: string } | null = null,
   theme: ReturnType<typeof shopTheme> = LIME,
+  /** "Get your own free shop page": the chat that lists a business on the directory. */
+  freeShop: string | null = null,
 ) {
   return html`<!doctype html>
 <html lang="${lang}">
@@ -1181,11 +1186,15 @@ ${meta
   footer a { display: inline-flex; align-items: center; gap: 8px; color: var(--muted); text-decoration: none; font-size: 13px; }
   footer b { color: var(--text); font: 700 15px/1 "Schibsted Grotesk", Arial, sans-serif; letter-spacing: -.02em; }
   footer b span { color: #c6ff1f; }
+  footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 16px; }
+  footer .own { text-decoration: underline; text-underline-offset: 3px; }
 </style>
 </head>
 <body>
 ${body}
-<footer><a href="https://yarnoga.com">${raw(mark("ym", 22))}<span>${TEXT[lang].footer} <b>yarn<span>Oga</span></b></span></a></footer>
+<footer><a href="https://yarnoga.com">${raw(mark("ym", 22))}<span>${TEXT[lang].footer} <b>yarn<span>Oga</span></b></span></a>${
+  freeShop && lang === "en" ? html`<a class="own" href="${freeShop}">Run a business? Get your own free shop page</a>` : ""
+}</footer>
 </body>
 </html>`;
 }

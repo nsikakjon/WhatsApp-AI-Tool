@@ -19,6 +19,9 @@ function memoryDirectory(start: Partial<Listing> | null = {}): DirectoryStore & 
     async entries() {
       return [];
     },
+    async claimOffer() {
+      return false;
+    },
   };
   return store;
 }
@@ -168,5 +171,16 @@ describe("showable", () => {
 
   it("shows a business that has never had its own number connected, which customers reach on the owner's phone", () => {
     expect(showable({ ...row, active: false, phone_number_id: null })).toBe(true);
+  });
+});
+
+describe("the one-time invitation", () => {
+  it("is offered once, through the store's claim", async () => {
+    const store = memoryDirectory();
+    let left = 1;
+    store.claimOffer = async () => left-- > 0;
+    const bot = owner(store);
+    expect(await bot.offerOnce()).toContain("Send *list me*");
+    expect(await bot.offerOnce()).toBeNull();
   });
 });

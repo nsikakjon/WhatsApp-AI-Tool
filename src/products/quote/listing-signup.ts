@@ -22,8 +22,8 @@ import { UNLIST, categoryList, categoryName, isCategory, looksLikePlace, parsePl
 // An owner who already has a business here goes straight to what they sell
 // and where they are, and their existing business is listed.
 //
-// Each step is saved, so someone who stops part way can be reminded once the
-// next day (reminders.ts) and picks up where they left off.
+// Each step is saved, so someone who stops part way gets one reminder
+// (sendListingNudges, every 15 minutes) and picks up where they left off.
 
 export type ListingStep = "name" | "category" | "place" | "number" | "photo" | "done";
 
@@ -46,6 +46,10 @@ export interface ListingSignupStore {
   /** The business this number already owns here, if any. */
   businessOf(waId: string): Promise<{ id: string; name: string; whatsappNumber: string | null } | null>;
   setNumber(businessId: string, digits: string): Promise<void>;
+  /** Unfinished chats last answered between these times that haven't been reminded. */
+  quiet(from: Date, to: Date): Promise<ListingSignup[]>;
+  /** Marks the reminder as sent. False when it already was (another run got there first). */
+  claimNudge(waId: string): Promise<boolean>;
 }
 
 export interface ListingSignupOptions {
@@ -269,6 +273,55 @@ export function withListingSignup(next: Product, opts: ListingSignupOptions): Pr
   };
 }
 
+const QUIET_MS = 3 * 3_600_000;
+/** Older than this, WhatsApp's 24-hour window is too close to closing for an ordinary message. */
+const MAX_QUIET_MS = 22 * 3_600_000;
+
+/** The reminder for someone who stopped part way: what they've done and the question they stopped at. */
+export function listingNudge(s: ListingSignup): string {
+  const business = s.businessName ? `*${s.businessName}*` : "your business";
+  const next: Record<Exclude<ListingStep, "done">, string> = {
+    name: "Just send your business's name to carry on.",
+    category: "Next: what do you sell? Reply here and I'll send the list of choices again.",
+    place: "Next: which area and city are you in? For example *Lekki, Lagos*.",
+    number: "Next: reply *use this number*, or send the number customers should message.",
+    photo: "Last step: send a photo for your card, or reply *skip*.",
+  };
+  return [
+    `Hi, it's yarnOga. You're nearly done putting ${business} on the yarnOga directory, free.`,
+    "",
+    next[s.step as Exclude<ListingStep, "done">] ?? "",
+    "",
+    "Changed your mind? Reply *cancel* and we won't message about it again.",
+  ].join("\n");
+}
+
+/** One reminder per unfinished "List my business" chat, in Lagos daytime, inside WhatsApp's 24-hour window. */
+export async function sendListingNudges(deps: {
+  store: Pick<ListingSignupStore, "quiet" | "claimNudge">;
+  sendText(to: string, text: string): Promise<void>;
+  alertWaId?: string;
+  now?: Date;
+  log?: Pick<Console, "error">;
+}): Promise<number> {
+  const now = deps.now ?? new Date();
+  const hour = (now.getUTCHours() + 1) % 24;
+  if (hour < 8 || hour >= 20) return 0;
+  const log = deps.log ?? console;
+  let sent = 0;
+  for (const s of await deps.store.quiet(new Date(now.getTime() - MAX_QUIET_MS), new Date(now.getTime() - QUIET_MS))) {
+    if (s.waId === deps.alertWaId || s.step === "done") continue;
+    try {
+      if (!(await deps.store.claimNudge(s.waId))) continue;
+      await deps.sendText(s.waId, listingNudge(s));
+      sent++;
+    } catch (err) {
+      log.error(`Listing reminder to ${s.waId} failed:`, err);
+    }
+  }
+  return sent;
+}
+
 type Row = {
   wa_id: string;
   step: ListingStep;
@@ -283,24 +336,41 @@ type Row = {
 };
 
 export function createSupabaseListingSignups(db: SupabaseClient): ListingSignupStore {
+  const read = (r: Row): ListingSignup => ({
+    waId: r.wa_id,
+    step: r.step,
+    businessId: r.business_id,
+    businessName: r.business_name,
+    category: isCategory(r.category) ? r.category : null,
+    area: r.area,
+    city: r.city,
+    whatsappNumber: r.whatsapp_number,
+    source: r.source,
+    updatedAt: new Date(r.updated_at),
+  });
   return {
+    async quiet(from, to) {
+      const { data, error } = await db
+        .from("directory_signups")
+        .select("*")
+        .neq("step", "done")
+        .is("finished_at", null)
+        .is("nudged_at", null)
+        .gte("updated_at", from.toISOString())
+        .lte("updated_at", to.toISOString())
+        .limit(200);
+      if (error) throw new Error(`reading unfinished listing sign-ups failed: ${error.message}`);
+      return ((data ?? []) as Row[]).map(read);
+    },
+    async claimNudge(waId) {
+      const { data, error } = await db.from("directory_signups").update({ nudged_at: new Date().toISOString() }).eq("wa_id", waId).is("nudged_at", null).select("wa_id");
+      if (error) throw new Error(`marking the listing reminder failed: ${error.message}`);
+      return (data ?? []).length > 0;
+    },
     async get(waId) {
       const { data, error } = await db.from("directory_signups").select("*").eq("wa_id", waId).maybeSingle();
       if (error) throw new Error(`listing sign-up lookup failed: ${error.message}`);
-      if (!data) return null;
-      const r = data as Row;
-      return {
-        waId: r.wa_id,
-        step: r.step,
-        businessId: r.business_id,
-        businessName: r.business_name,
-        category: isCategory(r.category) ? r.category : null,
-        area: r.area,
-        city: r.city,
-        whatsappNumber: r.whatsapp_number,
-        source: r.source,
-        updatedAt: new Date(r.updated_at),
-      };
+      return data ? read(data as Row) : null;
     },
     async save(waId, c) {
       const at = new Date().toISOString();

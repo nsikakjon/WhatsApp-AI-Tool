@@ -90,7 +90,7 @@ import {
   type ShopBusiness,
 } from "./products/quote/shop.js";
 import { categoryName, createDirectoryOwner, createSupabaseDirectory } from "./products/quote/directory.js";
-import { createSupabaseListingSignups, withListingSignup } from "./products/quote/listing-signup.js";
+import { createSupabaseListingSignups, sendListingNudges, withListingSignup } from "./products/quote/listing-signup.js";
 import { createWalkIn } from "./products/quote/walkin/index.js";
 import { createWalkInLinks } from "./products/quote/walkin/links.js";
 import { createSupabaseWalkInStore } from "./products/quote/walkin/store.js";
@@ -523,6 +523,9 @@ const directory = directoryConfig && createSupabaseDirectory(supabase);
 const directoryWaiting = new Map<string, Date>();
 /** The yarnOga quotes line's number, digits only, for "List your business free" (read at start-up). */
 let listLineDigits: string | null = null;
+/** "List my business" chats on the quotes line (QUOTE_DIRECTORY), once the line is set up. */
+let listingSignups: ReturnType<typeof createSupabaseListingSignups> | undefined;
+const listMyBusinessLink = (source: string) => (listLineDigits ? `https://wa.me/${listLineDigits}?text=${encodeURIComponent(`List my business ${source}`)}` : null);
 const directoryFor = (businessId: string, name: string) =>
   directory && directoryConfig
     ? createDirectoryOwner({
@@ -1045,9 +1048,10 @@ if (chatSignup && quoteBusinesses) {
   // "List your business free" (QUOTE_DIRECTORY): businesses put themselves on the directory from this line.
   if (directory && directoryConfig && shopLinks) {
     const look = createSupabaseShopLookStore(supabase);
+    listingSignups = createSupabaseListingSignups(supabase);
     product = withListingSignup(product, {
       numberId: chatSignup.phoneNumberId,
-      store: createSupabaseListingSignups(supabase),
+      store: listingSignups,
       directory,
       signups,
       shopLink: (id, name) => shopLinks.link(id, name),
@@ -2107,8 +2111,17 @@ const app = createApp({
         },
       }
     : undefined,
-  shop: shopConfig && shopSlugs ? { slugs: shopSlugs, business: shopBusiness, publicUrl: shopConfig.publicUrl, linkBase: shopConfig.linkBase } : undefined,
-  directory: directory && directoryConfig ? { entries: () => directory.entries(), link: directoryConfig.link, listLink: (source) => (listLineDigits ? `https://wa.me/${listLineDigits}?text=${encodeURIComponent(`List my business ${source}`)}` : null) } : undefined,
+  shop:
+    shopConfig && shopSlugs
+      ? {
+          slugs: shopSlugs,
+          business: shopBusiness,
+          publicUrl: shopConfig.publicUrl,
+          linkBase: shopConfig.linkBase,
+          freeShopLink: directory ? () => listMyBusinessLink("shop page") : undefined,
+        }
+      : undefined,
+  directory: directory && directoryConfig ? { entries: () => directory.entries(), link: directoryConfig.link, listLink: listMyBusinessLink } : undefined,
   screenShield: config.screenShield,
   processed: config.processedCounterMinKobo
     ? { totalKobo: createSupabaseProcessedTotal(supabase), minKobo: config.processedCounterMinKobo }
@@ -2701,10 +2714,20 @@ if (chatSignup?.followUp && quoteBusinesses) {
       store: demoFollowUps,
       signup: (waId) => signups.get(waId),
       isPaused: async (contactId) => isPauseActive(await store.botPause(contactId, numberId), new Date()),
+      skip: listingSignups ? async (waId) => Boolean(await listingSignups.get(waId)) : undefined,
       sendText: (to, text) => sendAndRecord(deps, to, text, numberId),
       sendButtons: (to, message) => sendButtonsAndRecord(deps, to, message, numberId),
       alertWaId: chatSignup.alertWaId,
     });
+  });
+}
+
+// Every 15 minutes, one reminder to people who started "List my business" and stopped part way (QUOTE_DIRECTORY).
+if (chatSignup && listingSignups) {
+  const deps = { store, whatsapp };
+  const numberId = chatSignup.phoneNumberId;
+  runEvery(15 * 60 * 1000, async () => {
+    await sendListingNudges({ store: listingSignups, sendText: (to, text) => sendAndRecord(deps, to, text, numberId), alertWaId: chatSignup.alertWaId });
   });
 }
 

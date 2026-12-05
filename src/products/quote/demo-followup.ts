@@ -45,6 +45,8 @@ export interface DemoFollowUpDeps {
   store: DemoFollowUpStore;
   signup: (waId: string) => Promise<Signup | null>;
   isPaused: (contactId: string) => Promise<boolean>;
+  /** People who get a different message, e.g. those who started "List my business". */
+  skip?: (waId: string) => Promise<boolean>;
   sendText: (to: string, text: string) => Promise<void>;
   sendButtons: (to: string, message: OutgoingButtons) => Promise<void>;
   /** The yarnOga team's alert number: never followed up, and "Set it up for me" tells it. */
@@ -65,6 +67,7 @@ export async function sendDemoFollowUps(deps: DemoFollowUpDeps): Promise<number>
     try {
       const signup = await deps.signup(v.waId);
       if (signup?.businessId) continue;
+      if (deps.skip && (await deps.skip(v.waId))) continue;
       if (await deps.isPaused(v.contactId)) continue;
       if (!(await deps.store.claim(v.contactId))) continue;
       const message = demoFollowUp(v.name, signup, Boolean(deps.alertWaId));

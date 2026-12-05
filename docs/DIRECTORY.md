@@ -32,6 +32,18 @@ consent). The page never shows a phone number or email.
 - yarnOga can hide a listing from the dashboard (spam, a fake business, a
   complaint). Hiding doesn't change the owner's own choice.
 
+## How businesses hear about it
+
+- **Shop pages** have "Run a business? Get your own free shop page" at the
+  bottom, opening the "List my business" chat. Every customer of every shop
+  sees it.
+- **Existing owners** get one line, once, under the next reply their bot sends
+  them: "New and free: put your shop on the yarnOga directory… Send *list me*".
+  It's a reply to a message they sent, so it costs nothing and isn't marketing.
+- **Unfinished listings**: someone who stops part way gets one reminder,
+  3 to 22 hours later, in Lagos daytime, inside WhatsApp's free 24-hour window,
+  with a "reply cancel" way out. They don't also get the Demo Shop follow-up.
+
 ## Your controls: /dashboard/directory
 
 - How many businesses are on the directory, how many listed this week, and
