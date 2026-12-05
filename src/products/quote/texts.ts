@@ -77,7 +77,8 @@ export interface QuoteTexts {
   noProblem(): string;
   cancelledQuote(ref: string): string;
   defaultHelp(names: string): string;
-  poweredBy(): string;
+  /** The Free plan's credit line; with the directory's link, it also offers a free shop page. */
+  poweredBy(directoryLink?: string): string;
   // Owner
   aCustomer(): string;
   talkRequest(who: string, number: string, inbox: boolean): string;
@@ -226,7 +227,8 @@ const en: QuoteTexts = {
   noProblem: () => "No problem. Let me know if you need anything else.",
   cancelledQuote: (ref) => `No problem, I've cancelled quote ${ref}. Message me any time you need a new one.`,
   defaultHelp: (names) => `I can give you a quote for: ${names}. Tell me what you need and how many.`,
-  poweredBy: () => "_Powered by yarnOga · yarnoga.com_",
+  poweredBy: (directoryLink) =>
+    directoryLink ? `_Powered by yarnOga · Run a business too? Get a free shop page: ${directoryLink}_` : "_Powered by yarnOga · yarnoga.com_",
   aCustomer: () => "A customer",
   talkRequest: (who, number, inbox) =>
     `${who} (${number}) would like to talk to someone. ${inbox ? "Tap the button to carry on the chat in your inbox." : "Please reply to them on WhatsApp."}`,

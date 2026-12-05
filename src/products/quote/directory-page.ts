@@ -15,6 +15,9 @@ import { BG, shopTheme, slugify } from "./shop.js";
 // ("Printing and signs in Lekki"), /shops/food and /shops/in-uyo; the
 // sitemap at /shops/sitemap.xml lists every one that has a business on it.
 //
+// A business picked as "business of the week" on /dashboard/directory gets a
+// big card at the top of every page it belongs on, until its week is up.
+//
 // Every card opens the business's own shop page. No phone numbers or emails
 // are shown here. Like the shop pages it's built for 3G: no libraries, one
 // small script for the search box, pictures sized on the server.
@@ -146,6 +149,10 @@ export function createDirectoryPage(deps: DirectoryPageDeps) {
     const areaChips = filter.place ? places(all.filter((e) => placeSlug(e.city) === filter.place)).filter((p) => !p.city) : [];
     const usedCategories = CATEGORIES.filter((ct) => all.some((e) => e.category === ct.id && (!filter.place || filtered([e], { category: null, place: filter.place }).shown.length)));
 
+    /** Business of the week, when it belongs on this page; the latest pick if there's more than one. */
+    const star = shown.filter((e) => e.featuredUntil && e.featuredUntil > at).sort((a, b) => b.featuredUntil!.getTime() - a.featuredUntil!.getTime())[0] ?? null;
+    const rest = star ? shown.filter((e) => e !== star) : shown;
+
     const card = (e: DirectoryEntry) => {
       const state = openState(e.hours, at);
       const theme = shopTheme(e.accent);
@@ -200,7 +207,8 @@ export function createDirectoryPage(deps: DirectoryPageDeps) {
         chip(`/shops/${filterPath(filter.category, p.slug)}`, p.name, filter.place === p.slug),
       )}${areaChips.map((p) => chip(`/shops/${filterPath(filter.category, p.slug)}`, p.name, filter.place === p.slug))}</nav>`
     : ""}
-  ${shown.length ? html`<ul class="grid" id="list">${shown.map(card)}</ul><p class="none" id="none" hidden>Nothing matches that search.</p>` : ""}
+  ${star ? html`<section class="star" aria-labelledby="star"><h2 id="star">Business of the week</h2><ul class="grid one">${card(star)}</ul></section>` : ""}
+  ${rest.length ? html`<ul class="grid" id="list">${rest.map(card)}</ul><p class="none" id="none" hidden>Nothing matches that search.</p>` : ""}
   <section class="cta">
     <h2>Own a business${cat ? ` in ${cat.toLowerCase()}` : ""}${where ? ` in ${where}` : ""}?</h2>
     <p>Get a free shop page with your prices and a place on this list. Customers find you, see what you sell and order on WhatsApp. It takes two minutes in a WhatsApp chat.</p>
@@ -299,6 +307,10 @@ ${jsonLd ? raw(`<script type="application/ld+json">${JSON.stringify(jsonLd).repl
   .status.open { color: var(--text); }
   .status.open::before { background: #2ee5a0; box-shadow: 0 0 0 3px rgba(46,229,160,.2); }
   .none { color: var(--muted); }
+  .star { margin-top: 20px; }
+  .star h2 { font: 700 .9rem "Schibsted Grotesk", Arial, sans-serif; letter-spacing: .02em; color: var(--hi); margin: 0; }
+  .grid.one { margin-top: 10px; grid-template-columns: minmax(0, 520px); }
+  .star .biz { border-color: var(--accent); }
   .cta { margin: 32px 0 8px; padding: 20px; border-radius: 18px; border: 1px solid var(--accent); background: rgba(198,255,31,.06); }
   .cta h2 { font: 700 1.3rem/1.2 "Chakra Petch", Arial, sans-serif; margin: 0 0 6px; }
   .cta p { margin: 0 0 14px; color: var(--muted); max-width: 620px; }

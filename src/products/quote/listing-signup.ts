@@ -3,6 +3,7 @@ import type { Product, Reply } from "../../core/product.js";
 import type { IncomingMessage } from "../../core/whatsapp/types.js";
 import type { SignupStore } from "./chat-signup.js";
 import { orderPrefix } from "./chat-signup.js";
+import { codeKept, type SignupCode } from "./signup-codes.js";
 import { UNLIST, categoryList, categoryName, isCategory, looksLikePlace, parsePlace, pickedCategory, type CategoryId, type DirectoryStore } from "./directory.js";
 
 // "List your business free" (QUOTE_DIRECTORY, migration 0108): the button on
@@ -21,6 +22,10 @@ import { UNLIST, categoryList, categoryName, isCategory, looksLikePlace, parsePl
 //
 // An owner who already has a business here goes straight to what they sell
 // and where they are, and their existing business is listed.
+//
+// A business's referral code after "List my business" (an owner's invite
+// link, "List my business KAHNP4821") is kept on the new business, so its
+// first upgrade gets the discount and the owner who shared it a free month.
 //
 // Each step is saved, so someone who stops part way gets one reminder
 // (sendListingNudges, every 15 minutes) and picks up where they left off.
@@ -64,6 +69,8 @@ export interface ListingSignupOptions {
   /** Saves the card's photo as the shop's cover. Off when not given. */
   saveCover?(businessId: string, data: Uint8Array, mimeType: string): Promise<void>;
   directoryLink: string;
+  /** Promo and referral codes that can be used now; a code typed after "List my business" is kept for the first upgrade. */
+  codes?: () => Promise<SignupCode[]>;
   /** The yarnOga team's WhatsApp, for an alert on each new listing. */
   alertWaId?: string;
   now?: () => Date;
@@ -117,12 +124,28 @@ export function withListingSignup(next: Product, opts: ListingSignupOptions): Pr
     }),
   };
 
+  /** A code typed exactly after "List my business". Only exact words, so "poster" or "shops lekki" never match one. */
+  async function codeIn(source: string | null): Promise<SignupCode | null> {
+    if (!source || !opts.codes) return null;
+    const words: string[] = source.toUpperCase().match(/[A-Z0-9]{4,20}/g) ?? [];
+    if (!words.length) return null;
+    try {
+      const codes = await opts.codes();
+      return codes.find((c) => words.includes(c.code)) ?? null;
+    } catch (err) {
+      log.error("Listing sign-up: reading codes failed:", err);
+      return null;
+    }
+  }
+
   async function finish(s: ListingSignup, msg: IncomingMessage, ctx: Parameters<Product["handle"]>[1]): Promise<Reply> {
     let businessId = s.businessId;
     const name = s.businessName!;
     let isNew = false;
+    let code: SignupCode | null = null;
     if (!businessId) {
-      businessId = await opts.signups.createBusiness({ name, description: null, orderPrefix: orderPrefix(name), ownerWaId: s.waId, referralCode: null });
+      code = await codeIn(s.source);
+      businessId = await opts.signups.createBusiness({ name, description: null, orderPrefix: orderPrefix(name), ownerWaId: s.waId, referralCode: code?.code ?? null });
       isNew = true;
       await opts.store.save(s.waId, { businessId });
       await opts.signups.save(s.waId, { step: "done", businessName: name, description: categoryName(s.category), businessId, signedUpAt: now() });
@@ -157,6 +180,7 @@ export function withListingSignup(next: Product, opts: ListingSignupOptions): Pr
         "",
         "Share your shop page on your WhatsApp status and Instagram bio. Send *unlist* here any time to come off the directory.",
         ...(photoNote ? ["", photoNote] : []),
+        ...(code ? ["", codeKept(code)] : []),
         ...(isNew
           ? [
               "",
@@ -169,7 +193,7 @@ export function withListingSignup(next: Product, opts: ListingSignupOptions): Pr
             notify: [
               {
                 to: opts.alertWaId,
-                text: `New directory listing${isNew ? " (new business)" : ""}: ${name}, ${categoryName(s.category)}, ${where}. ${shop}${s.source ? ` From: ${s.source}.` : ""} Hide it on /dashboard/directory if it looks wrong.`,
+                text: `New directory listing${isNew ? " (new business)" : ""}: ${name}, ${categoryName(s.category)}, ${where}. ${shop}${s.source ? ` From: ${s.source}.` : ""}${code ? ` Code ${code.code}.` : ""} Hide it on /dashboard/directory if it looks wrong.`,
               },
             ],
           }

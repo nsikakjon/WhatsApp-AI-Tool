@@ -17,6 +17,7 @@ function setup(opts: { owned?: { id: string; name: string; whatsappNumber: strin
   const listings = new Map<string, Listing>();
   const covers: string[] = [];
   const created: string[] = [];
+  const codes: Array<string | null> = [];
   let signup: Partial<Signup> | null = opts.signup ?? null;
   let owned = opts.owned ?? null;
   const store: ListingSignupStore = {
@@ -69,6 +70,7 @@ function setup(opts: { owned?: { id: string; name: string; whatsappNumber: strin
       },
       async createBusiness(b) {
         created.push(b.name);
+        codes.push(b.referralCode);
         owned = { id: "new-biz", name: b.name, whatsappNumber: null };
         return "new-biz";
       },
@@ -76,6 +78,10 @@ function setup(opts: { owned?: { id: string; name: string; whatsappNumber: strin
     shopLink: async (_id, name) => `https://yarnoga.com/s/${name.toLowerCase().replace(/\W+/g, "-")}`,
     saveCover: async (id) => void covers.push(id),
     directoryLink: "https://yarnoga.com/shops",
+    codes: async () => [
+      { code: "KAHNP4821", percentOff: 10, maxUses: null, endsOn: null, personal: true },
+      { code: "POSTERS", percentOff: 20, maxUses: null, endsOn: null, personal: false },
+    ],
     alertWaId: "2340000000000",
     log: { error: () => undefined },
   });
@@ -83,7 +89,7 @@ function setup(opts: { owned?: { id: string; name: string; whatsappNumber: strin
     downloadMedia: async () => ({ data: new Blob([new Uint8Array([0xff, 0xd8, 0xff])]), mimeType: "image/jpeg" }),
   } as unknown as ProductContext;
   const say = (text: string, extra?: Partial<IncomingMessage>) => bot.handle(msg(text, extra), ctx);
-  return { say, rows, numbers, listings, covers, created, signup: () => signup };
+  return { say, rows, numbers, listings, covers, created, codes, signup: () => signup };
 }
 
 describe("phoneDigits", () => {
@@ -137,6 +143,33 @@ describe("List my business", () => {
     expect(done?.text).toContain("Food and drinks, Uyo");
     expect(t.numbers.get("new-biz")).toBe("2348050001111");
     expect(t.covers).toEqual([]);
+  });
+
+  it("keeps a referral code typed after List my business for the first upgrade", async () => {
+    const t = setup();
+    await t.say("List my business KAHNP4821");
+    await t.say("Mama Put");
+    await t.say("list as food");
+    await t.say("Uyo");
+    await t.say("use this number");
+    const done = await t.say("skip photo");
+    expect(t.codes).toEqual(["KAHNP4821"]);
+    expect(done?.text).toContain("I've added your code *KAHNP4821*. It gives you 10% off your first month");
+    expect(done?.notify?.[0]?.text).toContain("Code KAHNP4821.");
+  });
+
+  it("only takes a code typed exactly, never a near miss or an ordinary word", async () => {
+    for (const source of ["poster", "KAHNP482", "shops lekki"]) {
+      const t = setup();
+      await t.say(`List my business ${source}`);
+      await t.say("Mama Put");
+      await t.say("list as food");
+      await t.say("Uyo");
+      await t.say("use this number");
+      const done = await t.say("skip photo");
+      expect(t.codes).toEqual([null]);
+      expect(done?.text).not.toContain("your code");
+    }
   });
 
   it("lists an owner's existing business without asking its name or number", async () => {

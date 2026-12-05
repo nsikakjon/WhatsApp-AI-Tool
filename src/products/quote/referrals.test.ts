@@ -40,6 +40,13 @@ describe("referral codes", () => {
     expect(text).toContain("so far: 2");
   });
 
+  it("adds an invite link to list their business, with the code, when the directory is on", async () => {
+    const store = setup({ code: null, until: null }).store;
+    const text = await referralReply(store, "b1", "Kahn Prints", (code) => `https://wa.me/2347048971600?text=List%20my%20business%20${code}`);
+    expect(text).toContain("free shop page and a place on the yarnOga directory, and your code is saved for them: https://wa.me/2347048971600?text=List%20my%20business%20KAHNP4821");
+    expect(await referralReply(store, "b1", "Kahn Prints", () => null)).not.toContain("wa.me");
+  });
+
   it("gives a free month of the referrer's paid plan, or of Starter", async () => {
     const pro = setup({ code: "pro", until: new Date("2026-11-20T00:00:00Z") });
     await pro.reward("KAHNP4821");
