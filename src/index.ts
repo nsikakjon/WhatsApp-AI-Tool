@@ -89,6 +89,7 @@ import {
   type ShopBusiness,
 } from "./products/quote/shop.js";
 import { createDirectoryOwner, createSupabaseDirectory } from "./products/quote/directory.js";
+import { createSupabaseListingSignups, withListingSignup } from "./products/quote/listing-signup.js";
 import { createWalkIn } from "./products/quote/walkin/index.js";
 import { createWalkInLinks } from "./products/quote/walkin/links.js";
 import { createSupabaseWalkInStore } from "./products/quote/walkin/store.js";
@@ -519,6 +520,8 @@ const shopFor = (businessId: string, name: string, lang: Lang = "en") =>
 const directoryConfig = shopLinks ? config.quoteDirectory : undefined;
 const directory = directoryConfig && createSupabaseDirectory(supabase);
 const directoryWaiting = new Map<string, Date>();
+/** The yarnOga quotes line's number, digits only, for "List your business free" (read at start-up). */
+let listLineDigits: string | null = null;
 const directoryFor = (businessId: string, name: string) =>
   directory && directoryConfig
     ? createDirectoryOwner({
@@ -1033,6 +1036,24 @@ if (chatSignup && quoteBusinesses) {
       return Boolean(signup && signup.step !== "done");
     },
   });
+
+  // "List your business free" (QUOTE_DIRECTORY): businesses put themselves on the directory from this line.
+  if (directory && directoryConfig && shopLinks) {
+    const look = createSupabaseShopLookStore(supabase);
+    product = withListingSignup(product, {
+      numberId: chatSignup.phoneNumberId,
+      store: createSupabaseListingSignups(supabase),
+      directory,
+      signups,
+      shopLink: (id, name) => shopLinks.link(id, name),
+      saveCover: (id, data, mimeType) => look.saveCover(id, data, mimeType),
+      directoryLink: directoryConfig.link,
+      alertWaId: chatSignup.alertWaId,
+    });
+    phoneDetails(fetch, config.whatsapp, chatSignup.phoneNumberId, config.whatsapp.accessToken)
+      .then((d) => (listLineDigits = d.displayNumber?.replace(/\D/g, "") || null))
+      .catch((err) => console.error("Directory: the quotes line's number couldn't be read, so the page has no List your business button:", err));
+  }
 }
 
 // Owners and staff send "app" to their business's number for a login link.
@@ -2081,7 +2102,7 @@ const app = createApp({
       }
     : undefined,
   shop: shopConfig && shopSlugs ? { slugs: shopSlugs, business: shopBusiness, publicUrl: shopConfig.publicUrl, linkBase: shopConfig.linkBase } : undefined,
-  directory: directory && directoryConfig ? { entries: () => directory.entries(), link: directoryConfig.link, listLink: () => null } : undefined,
+  directory: directory && directoryConfig ? { entries: () => directory.entries(), link: directoryConfig.link, listLink: (source) => (listLineDigits ? `https://wa.me/${listLineDigits}?text=${encodeURIComponent(`List my business ${source}`)}` : null) } : undefined,
   screenShield: config.screenShield,
   processed: config.processedCounterMinKobo
     ? { totalKobo: createSupabaseProcessedTotal(supabase), minKobo: config.processedCounterMinKobo }

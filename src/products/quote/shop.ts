@@ -251,7 +251,7 @@ const TEXT = {
   en: {
     notFound: "This shop link isn't right. Please check you have the whole link.",
     closed: (b: string) => `${b}'s shop isn't open yet. Please check back soon.`,
-    empty: "There's nothing on the price list yet.",
+    empty: "Message us on WhatsApp for prices and to order.",
     order: "Order on WhatsApp",
     soldOut: "Sold out",
     left: (n: number) => `${n} left`,
@@ -314,7 +314,7 @@ const TEXT = {
   fr: {
     notFound: "Ce lien de boutique n'est pas valide. Vérifiez que vous avez le lien en entier.",
     closed: (b: string) => `La boutique de ${b} n'est pas encore ouverte. Revenez bientôt.`,
-    empty: "Il n'y a encore rien dans la liste de prix.",
+    empty: "Écrivez-nous sur WhatsApp pour les prix et les commandes.",
     order: "Commander sur WhatsApp",
     soldOut: "Épuisé",
     left: (n: number) => `Plus que ${n}`,
@@ -595,7 +595,7 @@ ${products.length > 0
 </nav>`
   : ""}
 <main>
-  ${products.length === 0 ? html`<div class="card">${t.empty}</div>` : html`<p class="muted">${t.note}</p>`}
+  ${products.length === 0 ? html`<div class="card"><p style="margin:0 0 12px">${t.empty}</p><a class="pill main" href="${wa(t.hello(b.name))}">${t.chat}</a></div>` : html`<p class="muted">${t.note}</p>`}
   ${picks.length
     ? html`<section id="picks"><h2>${t.favourites}</h2><div class="rail">${picks.map((p) => {
         const url = photoUrls(p)[0];

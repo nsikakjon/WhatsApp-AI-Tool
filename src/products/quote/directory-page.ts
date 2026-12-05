@@ -134,7 +134,7 @@ export function createDirectoryPage(deps: DirectoryPageDeps) {
         ? `${shown.length} ${shown.length === 1 ? "business" : "businesses"}${cat ? ` in ${cat.toLowerCase()}` : ""}${where ? ` in ${where}` : ""} on yarnOga. See their prices and order on WhatsApp.`
         : `Businesses on yarnOga${where ? ` in ${where}` : ""}: see prices and order on WhatsApp. List your business free.`;
     const url = `${base}${filter.category || filter.place ? `/${filterPath(filter.category, filter.place)}` : ""}`;
-    const listLink = deps.listLink(filter.place ? `directory ${filter.place}` : "directory");
+    const listLink = deps.listLink(filter.place ? `shops ${filter.place}` : "shops");
     const at = now();
     const cityChips = places(all).filter((p) => p.city);
     const areaChips = filter.place ? places(all.filter((e) => placeSlug(e.city) === filter.place)).filter((p) => !p.city) : [];

@@ -27,10 +27,18 @@ create index if not exists quote_businesses_directory_idx
 
 -- "List my business" on the quotes line, one row per WhatsApp number, kept
 -- after it finishes so unfinished ones can get one reminder the next day.
+-- The business is only made at the last step, once the owner has seen what
+-- the card will show.
 create table if not exists public.directory_signups (
   wa_id        text primary key,
   step         text not null check (step in ('name', 'category', 'place', 'number', 'photo', 'done')),
   business_id  uuid references public.quote_businesses(id) on delete set null,
+  -- Answers so far, kept until the business is made at the end.
+  business_name    text,
+  category         text,
+  area             text,
+  city             text,
+  whatsapp_number  text,
   -- Where they came from: a QR poster's code, an ad, the website.
   source       text,
   started_at   timestamptz not null default now(),

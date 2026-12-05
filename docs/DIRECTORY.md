@@ -17,6 +17,18 @@ consent). The page never shows a phone number or email.
 - The same switch is in the owner app, on the **Posters** page under "Your
   shop link": tick "Show my shop in the directory", pick what you sell, type
   the area and city, Save.
+- **New businesses** tap **List your business free** on the directory page (or
+  scan a QR poster, or tap an ad). WhatsApp opens on the yarnOga quotes line
+  with "List my business" typed. The bot asks the business's name, what it
+  sells, its area and city and the WhatsApp number customers should message
+  (the one they're writing from, or another), then an optional photo for the
+  card. Only then is the business made: a **Free plan** account, switched off
+  like every chat sign-up until its own number is connected. Its shop page
+  opens straight away with a "Chat on WhatsApp" button to the owner's number,
+  and you get an alert. The owner can send **prices** next to add a price list.
+  **unlist** on the quotes line takes them off. Anything after "List my
+  business" in the first message (like `shops lekki` or a poster's code) is
+  kept as where they came from.
 - yarnOga can hide a listing from the dashboard (spam, a fake business, a
   complaint). Hiding doesn't change the owner's own choice.
 
@@ -38,7 +50,7 @@ The list refreshes every minute.
 Printing and signs, Food and drinks, Fashion and tailoring, Beauty, hair and
 spa, Pharmacy and health, Phones and gadgets, Events and parties, Home and
 building, Services, Other. They're fixed in `src/products/quote/directory.ts`
-(WhatsApp lists hold 10 rows, plus "Other").
+(a WhatsApp list holds at most 10).
 
 ## Switching it on
 
@@ -47,7 +59,6 @@ building, Services, Other. They're fixed in `src/products/quote/directory.ts`
 2. Shop pages must be on (`QUOTE_SHOP`). Then turn on **Shop directory**
    on /dashboard/switches (or add `QUOTE_DIRECTORY` = `true` on Railway) and
    Deploy.
-
 3. On Hostinger, add the forwarding so **yarnoga.com/shops** opens the page
    (same place as the short shop links, docs/SHOP.md): in `public_html/.htaccess`,
    under the `/s/` line, add
