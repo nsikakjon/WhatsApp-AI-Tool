@@ -899,7 +899,7 @@ function businessBot(business: QuoteBusiness, multi: NonNullable<typeof quoteBus
     directory: directoryFor(business.id, business.name),
     discounts: discountsFor(business.id),
     sheets: sheetsFor(business.id),
-    referral: referrals ? () => referralReply(referrals, planId, business.name) : undefined,
+    referral: referrals ? () => referralReply(referrals, planId, business.name, directory ? (code) => listMyBusinessLink(code) : undefined) : undefined,
     payLink: payLinkFor(
       business.id,
       business.name,
@@ -1057,6 +1057,7 @@ if (chatSignup && quoteBusinesses) {
       shopLink: (id, name) => shopLinks.link(id, name),
       saveCover: (id, data, mimeType) => look.saveCover(id, data, mimeType),
       directoryLink: directoryConfig.link,
+      codes: () => signups.activeCodes(),
       alertWaId: chatSignup.alertWaId,
     });
     phoneDetails(fetch, config.whatsapp, chatSignup.phoneNumberId, config.whatsapp.accessToken)

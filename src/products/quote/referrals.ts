@@ -23,13 +23,25 @@ export interface ReferralStore {
   savedPlan(businessId: string): Promise<{ code: string | null; until: Date | null } | null>;
 }
 
-export async function referralReply(store: ReferralStore, businessId: string, businessName: string): Promise<string> {
+/**
+ * The owner's code and how it works. With the shop directory on, also a link
+ * that opens "List my business <code>" on the yarnOga line: the business lists
+ * itself free and the code is kept for its first upgrade.
+ */
+export async function referralReply(
+  store: ReferralStore,
+  businessId: string,
+  businessName: string,
+  inviteLink?: (code: string) => string | null,
+): Promise<string> {
   const { code, percentOff } = await store.codeFor(businessId, businessName);
   const used = await store.timesUsed(code);
+  const invite = inviteLink?.(code);
   return [
     `Your referral code is *${code}*.`,
     "",
     `Share it with other businesses. When they upgrade on yarnOga, they add it at the end, e.g. *upgrade starter ${code}*, and get ${percentOff}% off their first month.`,
+    ...(invite ? ["", `Or send them this link. They get a free shop page and a place on the yarnOga directory, and your code is saved for them: ${invite}`] : []),
     "Once they've paid, you get a free month of your plan (or of Starter if you're on Free).",
     "",
     `Businesses that have paid with your code so far: ${used}.`,
