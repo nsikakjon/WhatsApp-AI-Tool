@@ -40,6 +40,18 @@ consent). The page never shows a phone number or email.
 - **Existing owners** get one line, once, under the next reply their bot sends
   them: "New and free: put your shop on the yarnOga directory… Send *list me*".
   It's a reply to a message they sent, so it costs nothing and isn't marketing.
+- **Quotes and order confirmations on the Free plan** end with "Powered by
+  yarnOga · Run a business too? Get a free shop page: yarnoga.com/shops"
+  (English businesses; it was already "Powered by yarnOga").
+- **Shop invites shop**: an owner who sends **referral** to their bot gets
+  their code and, with the directory on, an invite link that opens
+  "List my business KAHNP4821" on the yarnOga line. The new business lists
+  itself free, the code is kept, and when it first upgrades it gets the code's
+  discount and the owner who invited it a free month (the usual referral
+  reward, only once they pay). A code typed after "List my business" on a
+  poster or ad works the same way, but only typed exactly.
+- **Free tools** (link generator, cost calculator, reply generator and the
+  free tools page) end with "Get found on the yarnOga directory".
 - **Unfinished listings**: someone who stops part way gets one reminder,
   3 to 22 hours later, in Lagos daytime, inside WhatsApp's free 24-hour window,
   with a "reply cancel" way out. They don't also get the Demo Shop follow-up.
@@ -50,6 +62,10 @@ consent). The page never shows a phone number or email.
   where this week's "List my business" chats came from.
 - Every listing, with **Hide** (off the page within a minute; the owner isn't
   messaged and can't bring it back) and **Show again**.
+- **Make business of the week** on any showing listing puts its card at the
+  top of the directory for 7 days (needs migration 0109). Picking another
+  replaces it; **Stop** ends it early. Tell the owner, and share their card on
+  yarnOga's status and socials.
 - You get a WhatsApp alert for each new listing.
 - **Do not contact**: check an email or number before anyone reaches out, and
   add anyone who says STOP, no thanks, or asks for their listing to come down.
@@ -77,8 +93,8 @@ building, Services, Other. They're fixed in `src/products/quote/directory.ts`
 
 ## Switching it on
 
-1. In Supabase, run `supabase/migrations/0108_shop_directory.sql`
-   (SQL Editor > New query > paste > Run).
+1. In Supabase, run `supabase/migrations/0108_shop_directory.sql`, then
+   `0109_directory_business_of_the_week.sql` (SQL Editor > New query > paste > Run).
 2. Shop pages must be on (`QUOTE_SHOP`). Then turn on **Shop directory**
    on /dashboard/switches (or add `QUOTE_DIRECTORY` = `true` on Railway) and
    Deploy.
