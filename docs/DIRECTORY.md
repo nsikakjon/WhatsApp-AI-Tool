@@ -32,6 +32,16 @@ consent). The page never shows a phone number or email.
 - yarnOga can hide a listing from the dashboard (spam, a fake business, a
   complaint). Hiding doesn't change the owner's own choice.
 
+## Your controls: /dashboard/directory
+
+- How many businesses are on the directory, how many listed this week, and
+  where this week's "List my business" chats came from.
+- Every listing, with **Hide** (off the page within a minute; the owner isn't
+  messaged and can't bring it back) and **Show again**.
+- You get a WhatsApp alert for each new listing.
+- **Do not contact**: check an email or number before anyone reaches out, and
+  add anyone who says STOP, no thanks, or asks for their listing to come down.
+
 ## The page
 
 - **/shops**: every business on the directory, newest first, with a search

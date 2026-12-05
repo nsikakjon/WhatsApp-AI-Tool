@@ -165,7 +165,7 @@ export function withListingSignup(next: Product, opts: ListingSignupOptions): Pr
             notify: [
               {
                 to: opts.alertWaId,
-                text: `New directory listing${isNew ? " (new business)" : ""}: ${name}, ${categoryName(s.category)}, ${where}. ${shop}${s.source ? ` From: ${s.source}.` : ""}`,
+                text: `New directory listing${isNew ? " (new business)" : ""}: ${name}, ${categoryName(s.category)}, ${where}. ${shop}${s.source ? ` From: ${s.source}.` : ""} Hide it on /dashboard/directory if it looks wrong.`,
               },
             ],
           }

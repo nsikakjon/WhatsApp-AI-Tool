@@ -7,6 +7,7 @@ import { createApp } from "./app.js";
 import { loadConfig } from "./config.js";
 import { createSupabaseSwitchStore, runningSwitches, startWithSwitches, withSwitches } from "./core/feature-switches.js";
 import { createSupabaseShopStore } from "./dashboard/shops.js";
+import { createSupabaseDirectoryAdmin } from "./dashboard/directory.js";
 import { createSupabaseStore } from "./core/db/store.js";
 import { createSupabaseInboxStore } from "./core/inbox/store.js";
 import { createGroqTranscriber } from "./core/voice/transcribe.js";
@@ -88,7 +89,7 @@ import {
   supabaseShopLook,
   type ShopBusiness,
 } from "./products/quote/shop.js";
-import { createDirectoryOwner, createSupabaseDirectory } from "./products/quote/directory.js";
+import { categoryName, createDirectoryOwner, createSupabaseDirectory } from "./products/quote/directory.js";
 import { createSupabaseListingSignups, withListingSignup } from "./products/quote/listing-signup.js";
 import { createWalkIn } from "./products/quote/walkin/index.js";
 import { createWalkInLinks } from "./products/quote/walkin/links.js";
@@ -530,6 +531,10 @@ const directoryFor = (businessId: string, name: string) =>
         store: directory,
         directoryLink: directoryConfig.link,
         hasNumber: async () => Boolean(await shopNumber(businessId)),
+        onListed: async () => {
+          const l = await directory.get(businessId);
+          await alertYarnoga(`New directory listing: ${name}${l ? `, ${categoryName(l.category)}, ${[l.area, l.city].filter(Boolean).join(", ")}` : ""}. Hide it on /dashboard/directory if it looks wrong.`);
+        },
         waiting: directoryWaiting,
       })
     : undefined;
@@ -1871,6 +1876,7 @@ const app = createApp({
         : undefined,
       numberQueue: Boolean(numberQueue && config.quoteSetup),
       shops: createSupabaseShopStore(supabase),
+      directory: directory && directoryConfig ? { admin: createSupabaseDirectoryAdmin(supabase), link: directoryConfig.link } : undefined,
       switches: switchStore && {
         store: switchStore,
         running: runningSwitches(started.env),
