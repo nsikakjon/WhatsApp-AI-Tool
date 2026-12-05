@@ -43,6 +43,7 @@ import { createSupabaseRenewals, sendRenewalReminders } from "./products/quote/r
 import { checkUsageDrops, createSupabaseUsageDrops } from "./products/quote/usage-drop.js";
 import { LIMIT_OFFER_CODE, WINBACK_CODE, createSupabaseWinBacks, readOffer, sendWinBacks } from "./products/quote/offers.js";
 import { dailySummary, lagosDate } from "./owner/summary.js";
+import { lastWeek, weeklyReport, withWeeklyReport } from "./owner/weekly.js";
 import { askForRatings, createSupabaseRatings } from "./products/quote/ratings.js";
 import { cachedAbout, createSupabaseAbout } from "./products/quote/about.js";
 import { isPauseActive } from "./core/db/store.js";
@@ -1029,6 +1030,18 @@ if (ownerApp && appUsers) {
   // The owner's "advice" command: the business advisor's questions on WhatsApp.
   if (config.quoteBusinessAdvisor) {
     product = withAdvisor(product, { businessFor, business: async (id) => (ownerAppDeps ? ownerAppDeps.business(id) : null) });
+  }
+  // The owner's "report" command: the weekly report for the last 7 days.
+  if (config.quoteWeeklyReport) {
+    product = withWeeklyReport(product, {
+      businessFor,
+      business: async (id) => (ownerAppDeps ? ownerAppDeps.business(id) : null),
+      onPlan: async (id) => {
+        const b = id === DEFAULT_BUSINESS_ID ? { id } : await businesses.get(id);
+        return b ? onPlan(b, "daily_summary") : false;
+      },
+      publicUrl: ownerApp.publicUrl,
+    });
   }
 }
 
@@ -2477,6 +2490,42 @@ if (ownerAppDeps) {
         await sendNotice(deps, { to: found.ownerWaId, text: summary.text, buttons: summary.buttons }, found.fromNumberId ?? undefined);
       } catch (err) {
         console.error(`Daily summary for ${b.name} failed:`, err);
+      }
+    }
+  });
+}
+
+// The manager's weekly report (QUOTE_WEEKLY_REPORT, migration 0106): last
+// week's enquiries, reply time, quotes that became paid orders, money in and
+// who still owes, at 9am Lagos time on Mondays, an hour after the morning
+// summary. Same plans, same off switch and same free-window rule.
+if (ownerAppDeps && config.quoteWeeklyReport) {
+  const deps = { store, whatsapp };
+  runEvery(15 * 60 * 1000, async () => {
+    const now = new Date();
+    if (lagosHour(now) !== 9 || new Date(now.getTime() + 60 * 60_000).getUTCDay() !== 1) return;
+    const today = lagosDate(now);
+    const week = lastWeek(now);
+    for (const b of await createSupabaseBusinesses(supabase).list()) {
+      if (b.dailySummaryOn === false || (b.id !== DEFAULT_BUSINESS_ID && (!b.active || !b.phoneNumberId))) continue;
+      try {
+        const found = await quoteBotFor(b.id);
+        if (!found?.ownerWaId || !(await canMessageFreely(store, found.ownerWaId, found.fromNumberId ?? config.whatsapp.phoneNumberId))) continue;
+        if (!(await onPlan(b, "daily_summary"))) continue;
+        const biz = await ownerAppDeps.business(b.id);
+        const report = biz ? await weeklyReport(biz, week.from, week.to, ownerAppDeps.publicUrl) : null;
+        if (!report) continue;
+        const { data, error } = await supabase
+          .from("quote_businesses")
+          .update({ weekly_report_sent_on: today })
+          .eq("id", b.id)
+          .or(`weekly_report_sent_on.is.null,weekly_report_sent_on.lt.${today}`)
+          .select("id");
+        if (error) throw new Error(`weekly report claim failed: ${error.message}`);
+        if (!data?.length) continue;
+        await sendNotice(deps, { to: found.ownerWaId, text: report }, found.fromNumberId ?? undefined);
+      } catch (err) {
+        console.error(`Weekly report for ${b.name} failed:`, err);
       }
     }
   });

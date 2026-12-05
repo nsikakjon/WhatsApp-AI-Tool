@@ -203,6 +203,8 @@ export interface Config {
   quoteTaxSummary: boolean;
   /** The business advisor in the owner app and the owner's "advice" command (migration 0093). Off unless QUOTE_BUSINESS_ADVISOR is true. */
   quoteBusinessAdvisor: boolean;
+  /** The manager's weekly report on Monday mornings and the owner's "report" command (migration 0106). Off unless QUOTE_WEEKLY_REPORT is true. */
+  quoteWeeklyReport: boolean;
   /**
    * Monthly payments from a business's regular customers (migration 0069).
    * Only set when QUOTE_MONTHLY_PAYMENTS is true. `template` is an approved
@@ -629,6 +631,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     quotePayouts: /^(true|yes|on|1)$/i.test(env.QUOTE_PAYOUTS ?? ""),
     quoteTaxSummary: /^(true|yes|on|1)$/i.test(env.QUOTE_TAX_SUMMARY ?? ""),
     quoteBusinessAdvisor: /^(true|yes|on|1)$/i.test(env.QUOTE_BUSINESS_ADVISOR ?? ""),
+    quoteWeeklyReport: /^(true|yes|on|1)$/i.test(env.QUOTE_WEEKLY_REPORT ?? ""),
     quoteMonthly: /^(true|yes|on|1)$/i.test(env.QUOTE_MONTHLY_PAYMENTS ?? "")
       ? {
           template: env.QUOTE_MONTHLY_TEMPLATE_NAME

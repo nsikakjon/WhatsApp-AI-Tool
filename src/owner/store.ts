@@ -227,6 +227,12 @@ export interface ExportRow {
   totalKobo: number;
 }
 
+export interface ChatMessage {
+  contactId: string;
+  direction: "inbound" | "outbound";
+  at: Date;
+}
+
 export interface BusinessInfo {
   name: string;
   description: string | null;
@@ -291,6 +297,8 @@ export interface BusinessData {
   topItems(since: Date, limit: number): Promise<Array<{ name: string; quantity: number; totalKobo: number }>>;
   /** Customers who messaged, and messages in and out, since then. */
   chatCounts(since: Date): Promise<{ customers: number; inbound: number; outbound: number }>;
+  /** Every message in and out in [from, to), oldest first, for reply times (at most 10,000). */
+  messagesBetween?(from: Date, to: Date): Promise<ChatMessage[]>;
   /** Orders created in [from, to), oldest first, for exports. */
   exportRows(from: Date, to: Date): Promise<ExportRow[]>;
 }
@@ -878,6 +886,17 @@ export function createSupabaseBusinessData(
     return q.or(filters.join(","));
   };
 
+  /** A shop on the yarnOga quotes line counts only the people who sent its keyword: their contact ids (undefined = everyone). */
+  const lineGuests = async (): Promise<string[] | undefined> => {
+    if (!opts.lineGuestsOf) return undefined;
+    const { data, error } = await db.from("quote_line_guests").select("wa_id").eq("business_id", opts.lineGuestsOf).limit(5000);
+    if (error) throw new Error(`line guests failed: ${error.message}`);
+    if (!(data ?? []).length) return [];
+    const { data: contacts, error: contactError } = await db.from("contacts").select("id").in("wa_id", (data ?? []).map((r) => r.wa_id as string));
+    if (contactError) throw new Error(`line guest contacts failed: ${contactError.message}`);
+    return (contacts ?? []).map((r) => r.id as string);
+  };
+
   return {
     async info() {
       const { data, error } = await db.from("quote_businesses").select("*").eq("id", id).maybeSingle();
@@ -1056,18 +1075,8 @@ export function createSupabaseBusinessData(
       return { count: stars.length, average: stars.length ? Math.round((total / stars.length) * 10) / 10 : null, bad: stars.filter((x) => x <= 1).length };
     },
     async chatCounts(since) {
-      // A shop on the yarnOga quotes line counts only the people who sent its keyword.
-      let people: string[] | undefined;
-      if (opts.lineGuestsOf) {
-        const { data, error } = await db.from("quote_line_guests").select("wa_id").eq("business_id", opts.lineGuestsOf).limit(5000);
-        if (error) throw new Error(`chatCounts guests failed: ${error.message}`);
-        const { data: contacts, error: contactError } = (data ?? []).length
-          ? await db.from("contacts").select("id").in("wa_id", (data ?? []).map((r) => r.wa_id as string))
-          : { data: [], error: null };
-        if (contactError) throw new Error(`chatCounts contacts failed: ${contactError.message}`);
-        people = (contacts ?? []).map((r) => r.id as string);
-        if (!people.length) return { customers: 0, inbound: 0, outbound: 0 };
-      }
+      const people = await lineGuests();
+      if (people?.length === 0) return { customers: 0, inbound: 0, outbound: 0 };
       const base = () => {
         const q = numbers(db.from("messages").select("contact_id", { count: "exact" }).gte("created_at", since.toISOString()));
         return people ? q.in("contact_id", people) : q;
@@ -1077,6 +1086,19 @@ export function createSupabaseBusinessData(
       if (outbound.error) throw new Error(`chatCounts failed: ${outbound.error.message}`);
       const customers = new Set(((inbound.data ?? []) as Array<{ contact_id: string }>).map((r) => r.contact_id)).size;
       return { customers, inbound: inbound.count ?? 0, outbound: outbound.count ?? 0 };
+    },
+    async messagesBetween(from, to) {
+      const people = await lineGuests();
+      if (people?.length === 0) return [];
+      let q = numbers(db.from("messages").select("contact_id, direction, created_at").gte("created_at", from.toISOString()).lt("created_at", to.toISOString()));
+      if (people) q = q.in("contact_id", people);
+      const { data, error } = await q.order("created_at").limit(10_000);
+      if (error) throw new Error(`messagesBetween failed: ${error.message}`);
+      return ((data ?? []) as Array<{ contact_id: string; direction: "inbound" | "outbound"; created_at: string }>).map((r) => ({
+        contactId: r.contact_id,
+        direction: r.direction,
+        at: new Date(r.created_at),
+      }));
     },
     async exportRows(from, to) {
       const { data, error } = await db
