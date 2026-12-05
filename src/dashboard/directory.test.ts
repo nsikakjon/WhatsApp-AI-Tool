@@ -13,6 +13,7 @@ const listing = (over: Partial<AdminListing>): AdminListing => ({
   hidden: false,
   showing: true,
   listedAt: new Date("2026-12-05T10:00:00Z"),
+  featuredUntil: null,
   ...over,
 });
 
@@ -44,6 +45,16 @@ describe("the dashboard's directory page", () => {
     expect(page).toContain("Not showing yet");
     expect(page).toContain("shops lekki");
     expect(page).toContain("Thanks Ltd");
+  });
+
+  it("offers business of the week on showing listings, and Stop on the current one", () => {
+    const page = renderDirectoryAdmin(data, { now: NOW, link: "x" });
+    expect(page).toContain('action="/dashboard/directory/b1/feature"');
+    expect(page).not.toContain('action="/dashboard/directory/b2/feature"');
+    expect(page).not.toContain('action="/dashboard/directory/b3/feature"');
+    const starred = renderDirectoryAdmin({ ...data, listings: [listing({ featuredUntil: new Date(NOW.getTime() + 86_400_000) })] }, { now: NOW, link: "x" });
+    expect(starred).toContain("<b>Business of the week</b>");
+    expect(starred).toContain('action="/dashboard/directory/b1/unfeature"');
   });
 
   it("says plainly whether a contact may be reached", () => {

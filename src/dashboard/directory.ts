@@ -9,6 +9,9 @@ import { esc, pageShell } from "./page.js";
 // business or a complaint (the owner can't undo it, and their own choice is
 // kept), and how many listed themselves this week and where they came from.
 //
+// "Make business of the week" puts one card at the top of the directory for
+// 7 days (migration 0109); picking another replaces it.
+//
 // Below it, the do-not-contact list: anyone who asked never to hear from
 // yarnOga again. Check a number or email before any outreach, and add
 // whoever says STOP, says no, or asks for their listing to come down.
@@ -25,6 +28,8 @@ export interface AdminListing {
   /** On the public page now: listed, not hidden, and complete. */
   showing: boolean;
   listedAt: Date | null;
+  /** Business of the week until then, or null. */
+  featuredUntil: Date | null;
 }
 
 export interface DoNotContact {
@@ -37,6 +42,8 @@ export interface DoNotContact {
 export interface DirectoryAdmin {
   listings(): Promise<AdminListing[]>;
   setHidden(businessId: string, hidden: boolean): Promise<void>;
+  /** Makes this the only business of the week until then; null stops it. */
+  setFeatured(businessId: string, until: Date | null): Promise<void>;
   /** Where this week's "List my business" chats came from, and how many finished. */
   sources(since: Date): Promise<Array<{ source: string; started: number; finished: number }>>;
   doNotContact(): Promise<DoNotContact[]>;
@@ -73,11 +80,14 @@ export function renderDirectoryAdmin(
   const hidden = data.listings.filter((l) => l.hidden);
   const waiting = data.listings.filter((l) => l.listed && !l.hidden && !l.showing);
 
+  const starred = (l: AdminListing) => Boolean(l.featuredUntil && l.featuredUntil > opts.now);
+  const button = (l: AdminListing, action: string, label: string) =>
+    `<form method="post" action="/dashboard/directory/${encodeURIComponent(l.id)}/${action}"><button class="small-button" type="submit">${label}</button></form>`;
   const row = (l: AdminListing) => `<tr><td>${l.slug ? `<a href="/shop/${esc(l.slug)}" target="_blank" rel="noopener">${esc(l.name)}</a>` : esc(l.name)}<span class="small">${esc(
     [categoryName(l.category), [l.area, l.city].filter(Boolean).join(", ")].filter(Boolean).join(" · "),
-  )}</span></td><td>${l.hidden ? "Hidden by you" : l.showing ? "Showing" : l.listed ? "Not showing yet" : "Owner took it off"}${
-    l.listedAt ? `<span class="small">Listed ${esc(lagosDate(l.listedAt))}</span>` : ""
-  }</td><td><form method="post" action="/dashboard/directory/${encodeURIComponent(l.id)}/${l.hidden ? "show" : "hide"}"><button class="small-button" type="submit">${l.hidden ? "Show again" : "Hide"}</button></form></td></tr>`;
+  )}</span></td><td>${l.hidden ? "Hidden by you" : l.showing ? (starred(l) ? "<b>Business of the week</b>" : "Showing") : l.listed ? "Not showing yet" : "Owner took it off"}${
+    starred(l) ? `<span class="small">Until ${esc(lagosDate(l.featuredUntil!))}</span>` : l.listedAt ? `<span class="small">Listed ${esc(lagosDate(l.listedAt))}</span>` : ""
+  }</td><td><div class="actions">${l.showing ? (starred(l) ? button(l, "unfeature", "Stop") : button(l, "feature", "Make business of the week")) : ""}${button(l, l.hidden ? "show" : "hide", l.hidden ? "Show again" : "Hide")}</div></td></tr>`;
 
   const checkKey = opts.check ? contactKey(opts.check) : null;
   const checkResult = opts.check
@@ -107,7 +117,7 @@ export function renderDirectoryAdmin(
     data.listings.length
       ? `<div class="scroll"><table class="plans wide"><thead><tr><th>Business</th><th>Status</th><th></th></tr></thead><tbody>${data.listings.map(row).join("")}</tbody></table></div>`
       : `<p class="intro">No business has listed itself yet.</p>`
-  }<p class="intro small">Hide takes a card off the page straight away. The owner isn't messaged, and "list me" won't bring it back until you show it again.</p></section>
+  }<p class="intro small">Business of the week puts one card at the top of the directory for 7 days; picking another replaces it. Tell the owner, and share their card on yarnOga's status and socials. Hide takes a card off the page straight away. The owner isn't messaged, and "list me" won't bring it back until you show it again.</p></section>
 
 <section id="dnc"><h2>Do not contact</h2>
 <p class="intro">Before you or anyone selling yarnOga emails, calls, messages or visits a business, check them here. Add anyone who replies STOP, says no thanks, or asks for their listing to come down. They're never contacted again.</p>
@@ -144,7 +154,8 @@ ${
     css: `${SUPPORT_CSS}
 td .small { display:block; }
 .small-button { padding:6px 12px; font-size:13px; }
-#dnc .entry { margin-top:12px; }`,
+#dnc .entry { margin-top:12px; }
+.actions { display:flex; gap:6px; flex-wrap:wrap; }`,
   });
 }
 
@@ -169,11 +180,20 @@ export function createSupabaseDirectoryAdmin(db: SupabaseClient): DirectoryAdmin
         hidden: Boolean(r.directory_hidden),
         showing: showable(r),
         listedAt: r.directory_listed_at ? new Date(String(r.directory_listed_at)) : null,
+        featuredUntil: r.directory_featured_until ? new Date(String(r.directory_featured_until)) : null,
       }));
     },
     async setHidden(businessId, hidden) {
       const { error } = await db.from("quote_businesses").update({ directory_hidden: hidden }).eq("id", businessId);
       if (error) throw new Error(`hiding the listing failed: ${error.message}`);
+    },
+    async setFeatured(businessId, until) {
+      if (until) {
+        const { error: clear } = await db.from("quote_businesses").update({ directory_featured_until: null }).not("directory_featured_until", "is", null).neq("id", businessId);
+        if (clear) throw new Error(`clearing business of the week failed: ${clear.message}`);
+      }
+      const { error } = await db.from("quote_businesses").update({ directory_featured_until: until?.toISOString() ?? null }).eq("id", businessId);
+      if (error) throw new Error(`setting business of the week failed: ${error.message}`);
     },
     async sources(since) {
       const { data, error } = await db.from("directory_signups").select("source, finished_at").gte("started_at", since.toISOString()).limit(5000);

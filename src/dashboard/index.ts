@@ -914,6 +914,23 @@ export function createDashboard(deps: DashboardDeps) {
     }
   });
 
+  // Business of the week: one card at the top of the directory for 7 days.
+  app.post("/directory/:id/:action{feature|unfeature}", async (c) => {
+    if (!deps.directory || !fromDashboard(c.req.header("origin"), c.req.header("referer"), c.req.header("host"))) return c.text("Not allowed.", 403);
+    const feature = c.req.param("action") === "feature";
+    try {
+      await deps.directory.admin.setFeatured(c.req.param("id"), feature ? new Date(clock().getTime() + 7 * 86_400_000) : null);
+      log.info?.(`Dashboard: directory listing ${c.req.param("id")} ${feature ? "made business of the week" : "no longer business of the week"}`);
+      return c.redirect(
+        backToDirectory({ saved: feature ? "It's business of the week for 7 days, at the top of the directory within a minute." : "No longer business of the week." }),
+        303,
+      );
+    } catch (err) {
+      log.error("Couldn't change business of the week:", err);
+      return c.redirect(backToDirectory({ problem: "Couldn't save that. If migration 0109 hasn't been run in Supabase yet, run it first." }), 303);
+    }
+  });
+
   app.post("/directory/dnc", async (c) => {
     if (!deps.directory || !fromDashboard(c.req.header("origin"), c.req.header("referer"), c.req.header("host"))) return c.text("Not allowed.", 403);
     const form = await c.req.parseBody();

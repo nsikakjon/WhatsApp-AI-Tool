@@ -14,6 +14,7 @@ const entry = (over: Partial<DirectoryEntry>): DirectoryEntry => ({
   hours: null,
   accent: null,
   listedAt: null,
+  featuredUntil: null,
   ...over,
 });
 
@@ -98,6 +99,18 @@ describe("the directory page", () => {
     expect(xml).toContain("<loc>https://app.yarnoga.com/shops/printing-in-lekki</loc>");
     expect(xml).toContain("<loc>https://app.yarnoga.com/shops/in-uyo</loc>");
     expect(xml).not.toContain("beauty-in-lekki");
+  });
+
+  it("puts business of the week at the top of the pages it belongs on, until its week is up", async () => {
+    const week = (until: string) => [ENTRIES[0]!, { ...ENTRIES[1]!, featuredUntil: new Date(until) }, ENTRIES[2]!, ENTRIES[3]!];
+    const page = await (await app(week("2026-12-10T00:00:00Z")).request("/shops")).text();
+    const star = page.indexOf("Business of the week");
+    expect(star).toBeGreaterThan(-1);
+    expect(page.indexOf('href="/shop/mama-put"')).toBeGreaterThan(star);
+    expect(page.indexOf('href="/shop/mama-put"')).toBeLessThan(page.indexOf('id="list"'));
+    expect(page.match(/href="\/shop\/mama-put"/g)).toHaveLength(1);
+    expect(await (await app(week("2026-12-10T00:00:00Z")).request("/shops/in-uyo")).text()).not.toContain("Business of the week");
+    expect(await (await app(week("2026-12-06T00:00:00Z")).request("/shops")).text()).not.toContain("Business of the week");
   });
 
   it("says sorry rather than breaking when the list can't load", async () => {
