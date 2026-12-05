@@ -187,6 +187,11 @@ export interface Config {
    * `linkBase` is what links shown to people start with: SHOP_LINK_BASE (e.g. https://yarnoga.com/s), else <PUBLIC_URL>/shop.
    */
   quoteShop?: { publicUrl: string; linkBase: string };
+  /**
+   * The public shop directory at <PUBLIC_URL>/shops (migration 0108). Only set when QUOTE_DIRECTORY and QUOTE_SHOP are true.
+   * `link` is the address people see: DIRECTORY_LINK (e.g. https://yarnoga.com/shops), else <PUBLIC_URL>/shops.
+   */
+  quoteDirectory?: { link: string };
   /** Product photos and stock levels for the quote bot (migration 0037). Off unless QUOTE_CATALOGUE is true. */
   quoteCatalogue: boolean;
   /** Catalogue cards as one swipe message (QUOTE_CAROUSEL). Off unless true. */
@@ -684,6 +689,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
         }
       : undefined,
     quoteShop: /^(true|yes|on|1)$/i.test(env.QUOTE_SHOP ?? "") ? shopSettings(env) : undefined,
+    quoteDirectory: /^(true|yes|on|1)$/i.test(env.QUOTE_DIRECTORY ?? "") && /^(true|yes|on|1)$/i.test(env.QUOTE_SHOP ?? "") ? directorySettings(env) : undefined,
     broadcasts: /^(true|yes|on|1)$/i.test(env.BROADCASTS_ENABLED ?? "")
       ? {
           template: {
@@ -848,6 +854,14 @@ function shopSettings(env: NodeJS.ProcessEnv): Config["quoteShop"] {
     throw new Error(`SHOP_LINK_BASE must be an https address with a path, e.g. https://yarnoga.com/s (got "${short}")`);
   }
   return { publicUrl: url, linkBase: short || `${url}/shop` };
+}
+
+function directorySettings(env: NodeJS.ProcessEnv): Config["quoteDirectory"] {
+  const link = env.DIRECTORY_LINK?.trim().replace(/\/+$/, "");
+  if (link && !/^https:\/\/[^/\s]+\/[^\s]*$/.test(link)) {
+    throw new Error(`DIRECTORY_LINK must be an https address with a path, e.g. https://yarnoga.com/shops (got "${link}")`);
+  }
+  return { link: link || `${publicUrl(required(env, "PUBLIC_URL"))}/shops` };
 }
 
 /** A typo here shouldn't stop the whole bot, so it falls back to 3 days with a warning. */

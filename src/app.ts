@@ -18,6 +18,7 @@ import { createCompliance, type ComplianceDeps } from "./compliance/index.js";
 import { createFarm, type FarmDeps } from "./farm/index.js";
 import { createEmailRoutes } from "./core/email/routes.js";
 import { createShopPage, type ShopDeps } from "./products/quote/shop.js";
+import { createDirectoryPage, type DirectoryPageDeps } from "./products/quote/directory-page.js";
 import { createGroupPage, type GroupPageDeps } from "./products/flyer/page.js";
 import { createProcessedCounter, type ProcessedCounterDeps } from "./core/payments/processed.js";
 import { screenShield } from "./core/security/shield.js";
@@ -46,6 +47,8 @@ export function createApp(
     emails?: Parameters<typeof createEmailRoutes>[0];
     /** Each quote business's public shop page at /shop/<name> (QUOTE_SHOP). */
     shop?: ShopDeps;
+    /** The yarnOga shop directory at /shops (QUOTE_DIRECTORY). */
+    directory?: DirectoryPageDeps;
     /** The door screen and ticket pages for event tickets (QUOTE_EVENT_TICKETS). */
     door?: DoorDeps;
     /** Hidden numbers behind an eye button, watermark and no saved copies on private pages (SCREEN_SHIELD). */
@@ -141,6 +144,7 @@ export function createApp(
   if (more.emails) app.route("/email", createEmailRoutes(more.emails));
 
   if (more.shop) app.route("/", createShopPage(more.shop));
+  if (more.directory) app.route("/", createDirectoryPage(more.directory));
 
   if (more.processed) app.route("/processed", createProcessedCounter(more.processed));
 

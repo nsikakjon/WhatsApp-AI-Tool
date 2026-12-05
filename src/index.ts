@@ -7,6 +7,7 @@ import { createApp } from "./app.js";
 import { loadConfig } from "./config.js";
 import { createSupabaseSwitchStore, runningSwitches, startWithSwitches, withSwitches } from "./core/feature-switches.js";
 import { createSupabaseShopStore } from "./dashboard/shops.js";
+import { createSupabaseDirectoryAdmin } from "./dashboard/directory.js";
 import { createSupabaseStore } from "./core/db/store.js";
 import { createSupabaseInboxStore } from "./core/inbox/store.js";
 import { createGroqTranscriber } from "./core/voice/transcribe.js";
@@ -88,6 +89,8 @@ import {
   supabaseShopLook,
   type ShopBusiness,
 } from "./products/quote/shop.js";
+import { categoryName, createDirectoryOwner, createSupabaseDirectory } from "./products/quote/directory.js";
+import { createSupabaseListingSignups, sendListingNudges, withListingSignup } from "./products/quote/listing-signup.js";
 import { createWalkIn } from "./products/quote/walkin/index.js";
 import { createWalkInLinks } from "./products/quote/walkin/links.js";
 import { createSupabaseWalkInStore } from "./products/quote/walkin/store.js";
@@ -514,6 +517,30 @@ const shopFor = (businessId: string, name: string, lang: Lang = "en") =>
     ownerCommand: (msg: IncomingMessage) =>
       shopLinks.ownerCommand({ id: businessId, name, lang, hasNumber: async () => Boolean(await shopNumber(businessId)) }, msg),
   };
+// The yarnOga shop directory (QUOTE_DIRECTORY): "list me" puts the shop on it, "unlist" takes it off.
+const directoryConfig = shopLinks ? config.quoteDirectory : undefined;
+const directory = directoryConfig && createSupabaseDirectory(supabase);
+const directoryWaiting = new Map<string, Date>();
+/** The yarnOga quotes line's number, digits only, for "List your business free" (read at start-up). */
+let listLineDigits: string | null = null;
+/** "List my business" chats on the quotes line (QUOTE_DIRECTORY), once the line is set up. */
+let listingSignups: ReturnType<typeof createSupabaseListingSignups> | undefined;
+const listMyBusinessLink = (source: string) => (listLineDigits ? `https://wa.me/${listLineDigits}?text=${encodeURIComponent(`List my business ${source}`)}` : null);
+const directoryFor = (businessId: string, name: string) =>
+  directory && directoryConfig
+    ? createDirectoryOwner({
+        businessId,
+        businessName: name,
+        store: directory,
+        directoryLink: directoryConfig.link,
+        hasNumber: async () => Boolean(await shopNumber(businessId)),
+        onListed: async () => {
+          const l = await directory.get(businessId);
+          await alertYarnoga(`New directory listing: ${name}${l ? `, ${categoryName(l.category)}, ${[l.area, l.city].filter(Boolean).join(", ")}` : ""}. Hide it on /dashboard/directory if it looks wrong.`);
+        },
+        waiting: directoryWaiting,
+      })
+    : undefined;
 async function shopBusiness(id: string): Promise<ShopBusiness | null> {
   const main = id === DEFAULT_BUSINESS_ID && config.quote;
   const business = main ? null : quoteBusinesses ? await createSupabaseBusinesses(supabase).get(id) : null;
@@ -760,6 +787,7 @@ if (config.activeProduct === "quote" && config.quote) {
     optOutOfFollowUps: optOutFor(DEFAULT_BUSINESS_ID),
     ordersLink: ordersLinkFor(DEFAULT_BUSINESS_ID),
     shop: shopFor(DEFAULT_BUSINESS_ID, config.quote.businessName, config.quote.language),
+    directory: directoryFor(DEFAULT_BUSINESS_ID, config.quote.businessName),
     discounts: discountsFor(DEFAULT_BUSINESS_ID),
     payLink: payLinkFor(
       DEFAULT_BUSINESS_ID,
@@ -868,6 +896,7 @@ function businessBot(business: QuoteBusiness, multi: NonNullable<typeof quoteBus
     optOutOfFollowUps: optOutFor(business.id),
     ordersLink: ordersLinkFor(business.id),
     shop: shopFor(business.id, business.name, business.language),
+    directory: directoryFor(business.id, business.name),
     discounts: discountsFor(business.id),
     sheets: sheetsFor(business.id),
     referral: referrals ? () => referralReply(referrals, planId, business.name) : undefined,
@@ -1015,6 +1044,25 @@ if (chatSignup && quoteBusinesses) {
       return Boolean(signup && signup.step !== "done");
     },
   });
+
+  // "List your business free" (QUOTE_DIRECTORY): businesses put themselves on the directory from this line.
+  if (directory && directoryConfig && shopLinks) {
+    const look = createSupabaseShopLookStore(supabase);
+    listingSignups = createSupabaseListingSignups(supabase);
+    product = withListingSignup(product, {
+      numberId: chatSignup.phoneNumberId,
+      store: listingSignups,
+      directory,
+      signups,
+      shopLink: (id, name) => shopLinks.link(id, name),
+      saveCover: (id, data, mimeType) => look.saveCover(id, data, mimeType),
+      directoryLink: directoryConfig.link,
+      alertWaId: chatSignup.alertWaId,
+    });
+    phoneDetails(fetch, config.whatsapp, chatSignup.phoneNumberId, config.whatsapp.accessToken)
+      .then((d) => (listLineDigits = d.displayNumber?.replace(/\D/g, "") || null))
+      .catch((err) => console.error("Directory: the quotes line's number couldn't be read, so the page has no List your business button:", err));
+  }
 }
 
 // Owners and staff send "app" to their business's number for a login link.
@@ -1516,7 +1564,9 @@ const ownerAppDeps: OwnerAppDeps | undefined =
         health: () => runChecks(health),
         healthLabels: health.labels,
         emails: emailSettings,
-        shop: shopLinks ? { ...shopLinks, look: createSupabaseShopLookStore(supabase) } : undefined,
+        shop: shopLinks
+          ? { ...shopLinks, look: createSupabaseShopLookStore(supabase), directory: directory && directoryConfig ? { store: directory, link: directoryConfig.link } : undefined }
+          : undefined,
         verification: {
           store: verifications,
           // Jay hears about each business that sends its details.
@@ -1830,6 +1880,7 @@ const app = createApp({
         : undefined,
       numberQueue: Boolean(numberQueue && config.quoteSetup),
       shops: createSupabaseShopStore(supabase),
+      directory: directory && directoryConfig ? { admin: createSupabaseDirectoryAdmin(supabase), link: directoryConfig.link } : undefined,
       switches: switchStore && {
         store: switchStore,
         running: runningSwitches(started.env),
@@ -2060,7 +2111,17 @@ const app = createApp({
         },
       }
     : undefined,
-  shop: shopConfig && shopSlugs ? { slugs: shopSlugs, business: shopBusiness, publicUrl: shopConfig.publicUrl, linkBase: shopConfig.linkBase } : undefined,
+  shop:
+    shopConfig && shopSlugs
+      ? {
+          slugs: shopSlugs,
+          business: shopBusiness,
+          publicUrl: shopConfig.publicUrl,
+          linkBase: shopConfig.linkBase,
+          freeShopLink: directory ? () => listMyBusinessLink("shop page") : undefined,
+        }
+      : undefined,
+  directory: directory && directoryConfig ? { entries: () => directory.entries(), link: directoryConfig.link, canonical: `${shopConfig!.publicUrl}/shops`, listLink: listMyBusinessLink } : undefined,
   screenShield: config.screenShield,
   processed: config.processedCounterMinKobo
     ? { totalKobo: createSupabaseProcessedTotal(supabase), minKobo: config.processedCounterMinKobo }
@@ -2653,10 +2714,20 @@ if (chatSignup?.followUp && quoteBusinesses) {
       store: demoFollowUps,
       signup: (waId) => signups.get(waId),
       isPaused: async (contactId) => isPauseActive(await store.botPause(contactId, numberId), new Date()),
+      skip: listingSignups ? async (waId) => Boolean(await listingSignups.get(waId)) : undefined,
       sendText: (to, text) => sendAndRecord(deps, to, text, numberId),
       sendButtons: (to, message) => sendButtonsAndRecord(deps, to, message, numberId),
       alertWaId: chatSignup.alertWaId,
     });
+  });
+}
+
+// Every 15 minutes, one reminder to people who started "List my business" and stopped part way (QUOTE_DIRECTORY).
+if (chatSignup && listingSignups) {
+  const deps = { store, whatsapp };
+  const numberId = chatSignup.phoneNumberId;
+  runEvery(15 * 60 * 1000, async () => {
+    await sendListingNudges({ store: listingSignups, sendText: (to, text) => sendAndRecord(deps, to, text, numberId), alertWaId: chatSignup.alertWaId });
   });
 }
 

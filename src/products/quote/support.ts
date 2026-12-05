@@ -46,6 +46,7 @@ What the assistant does for the business's customers, day and night:
 - Sends quotes, takes orders, asks delivery or pickup with the business's own delivery areas and fees, and sends invoices and receipts.
 - Sends a pay link so customers can pay online, and reminds customers who haven't paid.
 - Shows products with photos as cards customers swipe through, and gives the business a one-page online shop.
+- The yarnOga shop directory (yarnoga.com/shops) lists businesses that chose to be on it, by what they sell and where they are, each opening its shop page. Listing is free: send *list my business* here and answer four short questions. Only the name, what it sells, area and city, a photo and opening hours show, never a phone number. *unlist* takes it off.
 - Follows up after orders, asks for ratings and lets customers order again.
 - Books appointments for gyms, clinics, salons and coaches: customers pick a free time, get a reminder, and can move or cancel (Pro plan and up).
 - Sells event tickets, each with a QR code checked at the door.

@@ -147,6 +147,8 @@ export interface QuoteProductOptions {
   ordersLink?: string;
   /** The public shop page (shop.ts): "shop" sends its link, "shop link <name>" changes it. */
   shop?: { ownerCommand(msg: IncomingMessage): Promise<string | null> };
+  /** The yarnOga shop directory (directory.ts): "list me" and "unlist". */
+  directory?: { ownerCommand(msg: IncomingMessage): Promise<Reply | null>; offerOnce(): Promise<string | null> };
   /** The business's discount codes for its customers (discounts.ts). Without it, codes aren't read. */
   discounts?: DiscountStore;
   /** The owner's "referral" reply: their referral code and how often it's been used (referrals.ts). */
@@ -235,7 +237,11 @@ export function createQuoteProduct(opts: QuoteProductOptions): QuoteProduct {
       let t = QUOTE_TEXTS[lang];
       if (opts.ownerWaId && msg.from === opts.ownerWaId) {
         const ownerReply = await ownerCommand(msg, ctx);
-        if (ownerReply) return ownerReply;
+        if (ownerReply) {
+          // Once per business: an invitation onto the yarnOga directory under an ordinary reply.
+          const offer = ownerReply.text && businessLang === "en" && opts.directory && !/directory/i.test(ownerReply.text) ? await opts.directory.offerOnce() : null;
+          return offer ? { ...ownerReply, text: `${ownerReply.text}\n\n${offer}` } : ownerReply;
+        }
       } else if (opts.guests) {
         // An invited-guest event's chat is all its guests': invites, RSVPs and questions.
         const guestReply = await opts.guests.customerMessage(msg, { contactId: ctx.contactId, history: ctx.history, canMessageFreely: ctx.canMessageFreely });
@@ -1157,6 +1163,8 @@ export function createQuoteProduct(opts: QuoteProductOptions): QuoteProduct {
     if (bookingReply) return bookingReply;
     const shopReply = opts.shop ? await opts.shop.ownerCommand(msg) : null;
     if (shopReply) return { text: shopReply };
+    const directoryReply = opts.directory ? await opts.directory.ownerCommand(msg) : null;
+    if (directoryReply) return directoryReply;
     const caption = (msg.caption ?? "").trim();
     if ((msg.type === "image" || msg.type === "document") && msg.mediaId) {
       if (!/^logo$/i.test(caption)) {

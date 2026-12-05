@@ -607,13 +607,14 @@ export interface DashboardView {
   partners?: boolean;
   flyerSupport?: boolean;
   shops?: boolean;
+  directory?: boolean;
   switches?: boolean;
   /** The master on/off switch: when yarnOga was paused (null while it's on). */
   serviceSwitch?: { pausedSince: Date | null } | "error";
 }
 
 export function renderDashboard(s: DashboardStats, view: DashboardView = {}): string {
-  const { tab = "overview", show, socials: socialAccounts = [], website, analytics, profit, balance, costs, ads, planEditor, designConsole, numberQueue, tallySheet, partners, flyerSupport, shops, switches, serviceSwitch } = view;
+  const { tab = "overview", show, socials: socialAccounts = [], website, analytics, profit, balance, costs, ads, planEditor, designConsole, numberQueue, tallySheet, partners, flyerSupport, shops, directory, switches, serviceSwitch } = view;
   const w = s.whatsapp;
   const f = s.flyers;
   const q = s.quotes;
@@ -742,6 +743,7 @@ ${tile("Handed to an agent", num(l.handedOff), "all time")}
 
   const tools: [string, string, string, boolean][] = [
     ["/dashboard/shops", "Shops", "Find a quote bot shop: change its plan, pay-link fee or switch it off.", Boolean(shops)],
+    ["/dashboard/directory", "Directory", "Businesses on yarnoga.com/shops, hiding a listing, and the do-not-contact list.", Boolean(directory)],
     ["/dashboard/switches", "Feature switches", "Turn features on and off without Railway.", Boolean(switches)],
     ["/dashboard/tally", "Tally sheet", "Shops visited on a door-to-door day, and who to go back to.", Boolean(tallySheet)],
     ["/dashboard/partners", "Partnerships", "Events and organisers we've pitched, and when to follow up.", Boolean(partners)],

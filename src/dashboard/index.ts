@@ -24,6 +24,7 @@ import { parseProgress, parseVisitForm, pickDay, renderTally, summariseTally, TA
 import type { WebsiteStatsSource } from "./visits.js";
 import { createDesignConsole } from "./designs.js";
 import { parseShopChanges, renderShop, renderShopSearch, type ShopStore } from "./shops.js";
+import { contactKey, renderDirectoryAdmin, type DirectoryAdmin } from "./directory.js";
 import { renderSwitches, switchRows, type SwitchesDeps } from "./switches.js";
 import type { DesignStore } from "../products/flyer/designs-store.js";
 import type { ServicePause } from "../core/service-pause.js";
@@ -63,6 +64,8 @@ export interface DashboardDeps {
   flyers?: FlyerSupport;
   /** Quote bot shops at /dashboard/shops: find a shop, change its plan, fee and on/off. */
   shops?: ShopStore;
+  /** The shop directory at /dashboard/directory (QUOTE_DIRECTORY): listings, Hide, and the do-not-contact list. */
+  directory?: { admin: DirectoryAdmin; link: string };
   /** Feature switches at /dashboard/switches (migration 0107). */
   switches?: SwitchesDeps;
   /** Adds a link to the "Numbers to connect" queue on /quote-setup (QUOTE_NUMBER_QUEUE). */
@@ -151,6 +154,7 @@ export function createDashboard(deps: DashboardDeps) {
           partners: Boolean(deps.partners),
           flyerSupport: Boolean(deps.flyers),
           shops: Boolean(deps.shops),
+          directory: Boolean(deps.directory),
           switches: Boolean(deps.switches),
           serviceSwitch,
         }),
@@ -871,6 +875,70 @@ export function createDashboard(deps: DashboardDeps) {
     } catch (err) {
       log.error("Couldn't save a shop:", err);
       return c.redirect(backToShop(id, { problem: "Couldn't save that just now. Please try again." }), 303);
+    }
+  });
+
+  // The shop directory: listings with Hide, and the do-not-contact list.
+  const backToDirectory = (n: { saved?: string; problem?: string }, part = "listings") =>
+    `/dashboard/directory?${n.problem ? `problem=${encodeURIComponent(n.problem)}` : `saved=${encodeURIComponent(n.saved ?? "")}`}#${part}`;
+
+  app.get("/directory", async (c) => {
+    if (!deps.directory) return c.notFound();
+    c.header("Cache-Control", "no-store");
+    const { admin, link } = deps.directory;
+    const now = clock();
+    const data = await Promise.all([admin.listings(), admin.sources(new Date(now.getTime() - 7 * 86_400_000)), admin.doNotContact()])
+      .then(([listings, sources, dnc]) => ({ listings, sources, dnc }))
+      .catch((err) => (log.error("Directory page failed to load:", err), "error" as const));
+    return c.html(
+      renderDirectoryAdmin(data, {
+        now,
+        link,
+        check: c.req.query("check")?.slice(0, 120),
+        saved: c.req.query("saved")?.slice(0, 200),
+        problem: c.req.query("problem")?.slice(0, 200),
+      }),
+    );
+  });
+
+  app.post("/directory/:id/:action{hide|show}", async (c) => {
+    if (!deps.directory || !fromDashboard(c.req.header("origin"), c.req.header("referer"), c.req.header("host"))) return c.text("Not allowed.", 403);
+    const hide = c.req.param("action") === "hide";
+    try {
+      await deps.directory.admin.setHidden(c.req.param("id"), hide);
+      log.info?.(`Dashboard: directory listing ${c.req.param("id")} ${hide ? "hidden" : "shown again"}`);
+      return c.redirect(backToDirectory({ saved: hide ? "Hidden. It's off the page within a minute." : "Showing again within a minute." }), 303);
+    } catch (err) {
+      log.error("Couldn't change a directory listing:", err);
+      return c.redirect(backToDirectory({ problem: "Couldn't save that just now. Please try again." }), 303);
+    }
+  });
+
+  app.post("/directory/dnc", async (c) => {
+    if (!deps.directory || !fromDashboard(c.req.header("origin"), c.req.header("referer"), c.req.header("host"))) return c.text("Not allowed.", 403);
+    const form = await c.req.parseBody();
+    const str = (k: string, max: number) => (typeof form[k] === "string" ? (form[k] as string).trim().slice(0, max) : "");
+    const contact = contactKey(str("contact", 120));
+    if (!contact) return c.redirect(backToDirectory({ problem: "That isn't an email address or a phone number." }, "dnc"), 303);
+    try {
+      await deps.directory.admin.addDoNotContact({ contact, name: str("name", 120) || null, note: str("note", 200) || null });
+      return c.redirect(backToDirectory({ saved: `${contact} is on the do-not-contact list.` }, "dnc"), 303);
+    } catch (err) {
+      log.error("Couldn't add to the do-not-contact list:", err);
+      return c.redirect(backToDirectory({ problem: "Couldn't save that just now. Please try again." }, "dnc"), 303);
+    }
+  });
+
+  app.post("/directory/dnc/remove", async (c) => {
+    if (!deps.directory || !fromDashboard(c.req.header("origin"), c.req.header("referer"), c.req.header("host"))) return c.text("Not allowed.", 403);
+    const form = await c.req.parseBody();
+    const contact = typeof form.contact === "string" ? form.contact.trim().slice(0, 120) : "";
+    try {
+      if (contact) await deps.directory.admin.removeDoNotContact(contact);
+      return c.redirect(backToDirectory({ saved: "Removed from the list." }, "dnc"), 303);
+    } catch (err) {
+      log.error("Couldn't remove from the do-not-contact list:", err);
+      return c.redirect(backToDirectory({ problem: "Couldn't save that just now. Please try again." }, "dnc"), 303);
     }
   });
 

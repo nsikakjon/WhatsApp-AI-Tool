@@ -15,6 +15,7 @@ import { activeSale, saleTiers, type Sale } from "./sale.js";
 import { pickWidth, previewCard, resized } from "./shop-images.js";
 import { backInStockAsk } from "./stock-alerts.js";
 import { buyRef } from "./buy-now.js";
+import { showable } from "./directory.js";
 
 // Each business's public shop page (QUOTE_SHOP, migration 0059), for an
 // Instagram bio, a WhatsApp status or a flyer: <PUBLIC_URL>/shop/<name>, shared
@@ -156,6 +157,8 @@ export interface ShopDeps {
   publicUrl: string;
   /** What links people share start with, e.g. https://yarnoga.com/s (SHOP_LINK_BASE). */
   linkBase: string;
+  /** The "List my business" chat for the footer's "Get your own free shop page" (QUOTE_DIRECTORY). */
+  freeShopLink?: () => string | null;
   now?: () => Date;
   log?: Pick<Console, "error">;
 }
@@ -250,7 +253,7 @@ const TEXT = {
   en: {
     notFound: "This shop link isn't right. Please check you have the whole link.",
     closed: (b: string) => `${b}'s shop isn't open yet. Please check back soon.`,
-    empty: "There's nothing on the price list yet.",
+    empty: "Message us on WhatsApp for prices and to order.",
     order: "Order on WhatsApp",
     soldOut: "Sold out",
     left: (n: number) => `${n} left`,
@@ -313,7 +316,7 @@ const TEXT = {
   fr: {
     notFound: "Ce lien de boutique n'est pas valide. Vérifiez que vous avez le lien en entier.",
     closed: (b: string) => `La boutique de ${b} n'est pas encore ouverte. Revenez bientôt.`,
-    empty: "Il n'y a encore rien dans la liste de prix.",
+    empty: "Écrivez-nous sur WhatsApp pour les prix et les commandes.",
     order: "Commander sur WhatsApp",
     soldOut: "Épuisé",
     left: (n: number) => `Plus que ${n}`,
@@ -404,7 +407,7 @@ export function popularProducts(products: ShopProduct[], orders: string[][]): Se
 export const ratingCount = (r: Ratings) => r.great + r.ok + r.bad;
 export const ratingAverage = (r: Ratings) => (r.great * STARS.great + r.ok * STARS.ok + r.bad * STARS.bad) / ratingCount(r);
 
-const BG = "#0a0d0b";
+export const BG = "#0a0d0b";
 const LIME = { accent: "#c6ff1f", ink: "#121400", hi: "#2ee5a0", shadow: "#2ee5a0" };
 
 /**
@@ -594,7 +597,7 @@ ${products.length > 0
 </nav>`
   : ""}
 <main>
-  ${products.length === 0 ? html`<div class="card">${t.empty}</div>` : html`<p class="muted">${t.note}</p>`}
+  ${products.length === 0 ? html`<div class="card"><p style="margin:0 0 12px">${t.empty}</p><a class="pill main" href="${wa(t.hello(b.name))}">${t.chat}</a></div>` : html`<p class="muted">${t.note}</p>`}
   ${picks.length
     ? html`<section id="picks"><h2>${t.favourites}</h2><div class="rail">${picks.map((p) => {
         const url = photoUrls(p)[0];
@@ -888,6 +891,7 @@ ${products.length > 0
           url: `${base}/shop/${slug}`,
         },
         theme,
+        deps.freeShopLink?.() ?? null,
       ),
     );
   });
@@ -999,6 +1003,8 @@ function shell(
   body: unknown,
   meta: { description: string; image: string; url: string } | null = null,
   theme: ReturnType<typeof shopTheme> = LIME,
+  /** "Get your own free shop page": the chat that lists a business on the directory. */
+  freeShop: string | null = null,
 ) {
   return html`<!doctype html>
 <html lang="${lang}">
@@ -1180,11 +1186,15 @@ ${meta
   footer a { display: inline-flex; align-items: center; gap: 8px; color: var(--muted); text-decoration: none; font-size: 13px; }
   footer b { color: var(--text); font: 700 15px/1 "Schibsted Grotesk", Arial, sans-serif; letter-spacing: -.02em; }
   footer b span { color: #c6ff1f; }
+  footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 16px; }
+  footer .own { text-decoration: underline; text-underline-offset: 3px; }
 </style>
 </head>
 <body>
 ${body}
-<footer><a href="https://yarnoga.com">${raw(mark("ym", 22))}<span>${TEXT[lang].footer} <b>yarn<span>Oga</span></b></span></a></footer>
+<footer><a href="https://yarnoga.com">${raw(mark("ym", 22))}<span>${TEXT[lang].footer} <b>yarn<span>Oga</span></b></span></a>${
+  freeShop && lang === "en" ? html`<a class="own" href="${freeShop}">Run a business? Get your own free shop page</a>` : ""
+}</footer>
 </body>
 </html>`;
 }
@@ -1258,9 +1268,11 @@ export function createSupabaseSlugs(db: SupabaseClient): SlugStore {
       return (data?.shop_slug as string | null) ?? null;
     },
     async bySlug(slug) {
-      const { data, error } = await db.from("quote_businesses").select("id, active").eq("shop_slug", slug).maybeSingle();
+      // Every column, so a business on the directory (migration 0108) that has
+      // never had its own number connected shows too: customers message the owner's phone.
+      const { data, error } = await db.from("quote_businesses").select("*").eq("shop_slug", slug).maybeSingle();
       if (error) throw new Error(`shop lookup failed: ${error.message}`);
-      return data && data.active ? (data.id as string) : null;
+      return data && (data.active || showable(data)) ? (data.id as string) : null;
     },
     async setSlug(businessId, slug) {
       const { error } = await db.from("quote_businesses").update({ shop_slug: slug }).eq("id", businessId);

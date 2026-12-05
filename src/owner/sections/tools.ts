@@ -8,6 +8,7 @@ import { renderPoster, renderPosterPdf, safeColour, type Orientation, type Poste
 import type { AppContext, Env } from "../types.js";
 import { isPhoto } from "./prices.js";
 import { NETWORKS, SOCIALS, socialLink, type ShopSocials } from "../../products/quote/shop.js";
+import { CATEGORIES, isCategory, parsePlace } from "../../products/quote/directory.js";
 
 // Test your bot, QR posters, and exports.
 
@@ -123,9 +124,19 @@ ${look.cover ? `<label><input type="checkbox" name="nocover"> Take the cover pho
 <div class="row">${NETWORKS.map((n) => `<label>${SOCIALS[n].name}<input name="${n}" maxlength="200" value="${esc(look.socials[n] ?? "")}" placeholder="@yourshop or the page's link"></label>`).join("")}</div>
 <div class="actions"><button class="ghost small">Save</button></div></form>`
         : "";
+      const listing = owner && ctx.deps.shop.directory ? await ctx.deps.shop.directory.store.get(biz.id).catch(() => null) : null;
+      const directoryForm = listing
+        ? `<form method="post" action="/home/posters/shop-directory" style="margin-top:16px">
+<h3 style="margin:0 0 4px">yarnOga directory</h3><p class="muted small" style="margin:0">Free. People looking for a business near them find your card at <a href="${esc(ctx.deps.shop.directory!.link)}" target="_blank" rel="noopener">${esc(ctx.deps.shop.directory!.link.replace(/^https:\/\//, ""))}</a> and open your shop page. It shows your name, what you sell, your area and city, your logo or cover photo and opening hours, never your number.${listing.hidden ? " <b>The yarnOga team has paused your listing.</b> Message support if that's a mistake." : ""}</p>
+<label><input type="checkbox" name="listed"${listing.listed ? " checked" : ""}> Show my shop in the directory</label>
+<div class="row"><label>What you sell<select name="category"><option value="">Choose…</option>${CATEGORIES.map((cat) => `<option value="${cat.id}"${listing.category === cat.id ? " selected" : ""}>${esc(cat.name)}</option>`).join("")}</select></label>
+<label>Area <span class="muted">(optional)</span><input name="area" maxlength="40" value="${esc(listing.area ?? "")}" placeholder="Lekki"></label>
+<label>City<input name="city" maxlength="40" value="${esc(listing.city ?? "")}" placeholder="Lagos"></label></div>
+<div class="actions"><button class="ghost small">Save</button></div></form>`
+        : "";
       return `<div class="card"><h2 style="margin-top:0">Your shop link</h2>
 <p>Put it in your Instagram bio, on your WhatsApp status or on flyers. Customers see your products and prices, pick how many, and WhatsApp opens with their order already typed.</p>
-<p style="word-break:break-all"><a href="${esc(link)}" target="_blank" rel="noopener"><b>${esc(link)}</b></a></p>${rename}${lookForm}</div>`;
+<p style="word-break:break-all"><a href="${esc(link)}" target="_blank" rel="noopener"><b>${esc(link)}</b></a></p>${rename}${lookForm}${directoryForm}</div>`;
     } catch (err) {
       ctx.log.error("Owner app: shop link failed:", err);
       return "";
@@ -202,6 +213,32 @@ ${look.cover ? `<label><input type="checkbox" name="nocover"> Take the cover pho
       return c.redirect("/home/posters?msg=shop_look_failed", 303);
     }
     return c.redirect("/home/posters?msg=shop_contact", 303);
+  });
+
+  app.post("/posters/shop-directory", async (c) => {
+    const denied = await ctx.ownerOnly(c);
+    if (denied) return denied;
+    const directory = ctx.deps.shop?.directory;
+    if (!directory) return c.notFound();
+    const form = (await c.req.parseBody()) as Record<string, unknown>;
+    const category = field(form, "category", 20);
+    const typed = [field(form, "area", 40), field(form, "city", 40)].filter(Boolean).join(", ");
+    const place = field(form, "city", 40) ? parsePlace(typed) : null;
+    const listed = Boolean(form.listed);
+    if (listed && (!isCategory(category) || !place)) return c.redirect("/home/posters?msg=directory_missing", 303);
+    const biz = c.get("biz");
+    try {
+      const before = await directory.store.get(biz.id);
+      await directory.store.save(biz.id, {
+        ...(isCategory(category) ? { category } : {}),
+        ...(place ? { area: place.area, city: place.city } : {}),
+        ...(before?.listed !== listed ? { listed } : {}),
+      });
+    } catch (err) {
+      ctx.log.error("Owner app: saving the directory listing failed:", err);
+      return c.redirect("/home/posters?msg=shop_look_failed", 303);
+    }
+    return c.redirect(`/home/posters?msg=${listed ? "directory_on" : "directory_off"}`, 303);
   });
 
   // ---- QR posters ----
