@@ -26,6 +26,7 @@ export const FEATURE_SWITCHES: FeatureSwitch[] = [
   s("Shops: selling", "QUOTE_CATALOGUE", "Product photos and stock", "Photos and stock levels on price lists."),
   s("Shops: selling", "QUOTE_CAROUSEL", "Swipe cards", "The catalogue as one swipeable WhatsApp message."),
   s("Shops: selling", "QUOTE_SHOP", "Shop pages", "Each shop's public page at /shop/<name>."),
+  s("Shops: selling", "QUOTE_DIRECTORY", "Shop directory", "yarnoga.com/shops, \"list me\" and \"List your business free\". Needs shop pages on."),
   s("Shops: selling", "QUOTE_DELIVERY", "Delivery and riders", "Delivery zones, riders and tracking pages."),
   s("Shops: selling", "QUOTE_COURIER_DELIVERY", "Courier delivery", "Courier prices and bookings for deliveries."),
   s("Shops: selling", "QUOTE_ORDER_BOARD", "Order board", "The private orders page the owner gets by sending \"orders\"."),

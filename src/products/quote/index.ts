@@ -147,6 +147,8 @@ export interface QuoteProductOptions {
   ordersLink?: string;
   /** The public shop page (shop.ts): "shop" sends its link, "shop link <name>" changes it. */
   shop?: { ownerCommand(msg: IncomingMessage): Promise<string | null> };
+  /** The yarnOga shop directory (directory.ts): "list me" and "unlist". */
+  directory?: { ownerCommand(msg: IncomingMessage): Promise<Reply | null> };
   /** The business's discount codes for its customers (discounts.ts). Without it, codes aren't read. */
   discounts?: DiscountStore;
   /** The owner's "referral" reply: their referral code and how often it's been used (referrals.ts). */
@@ -1157,6 +1159,8 @@ export function createQuoteProduct(opts: QuoteProductOptions): QuoteProduct {
     if (bookingReply) return bookingReply;
     const shopReply = opts.shop ? await opts.shop.ownerCommand(msg) : null;
     if (shopReply) return { text: shopReply };
+    const directoryReply = opts.directory ? await opts.directory.ownerCommand(msg) : null;
+    if (directoryReply) return directoryReply;
     const caption = (msg.caption ?? "").trim();
     if ((msg.type === "image" || msg.type === "document") && msg.mediaId) {
       if (!/^logo$/i.test(caption)) {

@@ -88,6 +88,7 @@ import {
   supabaseShopLook,
   type ShopBusiness,
 } from "./products/quote/shop.js";
+import { createDirectoryOwner, createSupabaseDirectory } from "./products/quote/directory.js";
 import { createWalkIn } from "./products/quote/walkin/index.js";
 import { createWalkInLinks } from "./products/quote/walkin/links.js";
 import { createSupabaseWalkInStore } from "./products/quote/walkin/store.js";
@@ -514,6 +515,21 @@ const shopFor = (businessId: string, name: string, lang: Lang = "en") =>
     ownerCommand: (msg: IncomingMessage) =>
       shopLinks.ownerCommand({ id: businessId, name, lang, hasNumber: async () => Boolean(await shopNumber(businessId)) }, msg),
   };
+// The yarnOga shop directory (QUOTE_DIRECTORY): "list me" puts the shop on it, "unlist" takes it off.
+const directoryConfig = shopLinks ? config.quoteDirectory : undefined;
+const directory = directoryConfig && createSupabaseDirectory(supabase);
+const directoryWaiting = new Map<string, Date>();
+const directoryFor = (businessId: string, name: string) =>
+  directory && directoryConfig
+    ? createDirectoryOwner({
+        businessId,
+        businessName: name,
+        store: directory,
+        directoryLink: directoryConfig.link,
+        hasNumber: async () => Boolean(await shopNumber(businessId)),
+        waiting: directoryWaiting,
+      })
+    : undefined;
 async function shopBusiness(id: string): Promise<ShopBusiness | null> {
   const main = id === DEFAULT_BUSINESS_ID && config.quote;
   const business = main ? null : quoteBusinesses ? await createSupabaseBusinesses(supabase).get(id) : null;
@@ -760,6 +776,7 @@ if (config.activeProduct === "quote" && config.quote) {
     optOutOfFollowUps: optOutFor(DEFAULT_BUSINESS_ID),
     ordersLink: ordersLinkFor(DEFAULT_BUSINESS_ID),
     shop: shopFor(DEFAULT_BUSINESS_ID, config.quote.businessName, config.quote.language),
+    directory: directoryFor(DEFAULT_BUSINESS_ID, config.quote.businessName),
     discounts: discountsFor(DEFAULT_BUSINESS_ID),
     payLink: payLinkFor(
       DEFAULT_BUSINESS_ID,
@@ -868,6 +885,7 @@ function businessBot(business: QuoteBusiness, multi: NonNullable<typeof quoteBus
     optOutOfFollowUps: optOutFor(business.id),
     ordersLink: ordersLinkFor(business.id),
     shop: shopFor(business.id, business.name, business.language),
+    directory: directoryFor(business.id, business.name),
     discounts: discountsFor(business.id),
     sheets: sheetsFor(business.id),
     referral: referrals ? () => referralReply(referrals, planId, business.name) : undefined,
@@ -1516,7 +1534,9 @@ const ownerAppDeps: OwnerAppDeps | undefined =
         health: () => runChecks(health),
         healthLabels: health.labels,
         emails: emailSettings,
-        shop: shopLinks ? { ...shopLinks, look: createSupabaseShopLookStore(supabase) } : undefined,
+        shop: shopLinks
+          ? { ...shopLinks, look: createSupabaseShopLookStore(supabase), directory: directory && directoryConfig ? { store: directory, link: directoryConfig.link } : undefined }
+          : undefined,
         verification: {
           store: verifications,
           // Jay hears about each business that sends its details.

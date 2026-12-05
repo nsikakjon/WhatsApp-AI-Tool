@@ -159,6 +159,8 @@ export interface OwnerAppDeps {
     rename(businessId: string, wanted: string): Promise<{ ok: true; link: string } | { ok: false; reason: "format" | "taken" }>;
     /** The shop's colour and cover photo (migration 0061). */
     look?: ShopLookStore;
+    /** The yarnOga shop directory (QUOTE_DIRECTORY, migration 0108), and its public address. */
+    directory?: { store: import("../products/quote/directory.js").DirectoryStore; link: string };
   };
   /** Test questions each business may ask a day (each is a small AI cost). Default 60. */
   botTestsPerDay?: number;
