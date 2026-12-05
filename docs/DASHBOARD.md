@@ -429,10 +429,10 @@ with what each is now. Needs migration 0107 (table `feature_switches`).
 
 - **Switch on / Switch off** saves the switch. A switch saved here wins over
   Railway's value. **Use Railway's setting** clears it again.
-- Changes apply when the server restarts: the page shows what's waiting, and
-  **Restart to apply** restarts it (about a minute; WhatsApp holds messages
-  and they're answered after). Railway starts it again because
-  `railway.json` uses the restart policy "Always".
+- Changes apply when the server restarts: the page shows what's waiting.
+  Restart from Railway (Deployments > ⋮ on the Active deployment > Restart).
+  The page has no restart button of its own: stopping the server from inside
+  left it down on 5 Dec, because Railway didn't start it again.
 - A switch that would stop the server starting (for example EMAILS_ENABLED
   without RESEND_API_KEY) is refused with the reason. If saved switches ever
   fail at start-up anyway, the server starts on Railway's settings alone and

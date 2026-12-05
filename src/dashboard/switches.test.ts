@@ -9,7 +9,6 @@ describe("feature switches page", () => {
 
   function app() {
     const saved = new Map<string, boolean>();
-    let restarts = 0;
     const store: SwitchStore = {
       saved: async () => new Map(saved),
       save: async (name, on) => {
@@ -26,30 +25,25 @@ describe("feature switches page", () => {
         railway: (name) => (name === "QUOTE_RATINGS" ? "true" : undefined),
         startProblem: null,
         check: (next) => (next.get("EMAILS_ENABLED") ? "EMAILS_ENABLED needs RESEND_API_KEY too" : null),
-        restart: () => {
-          restarts++;
-        },
       },
       now: () => NOW,
       log: { error: () => {} },
     });
-    return { dashboard, saved, restarts: () => restarts };
+    return { dashboard, saved };
   }
 
-  it("saves a switch, shows it waiting, and restarts when asked", async () => {
-    const { dashboard, saved, restarts } = app();
+  it("saves a switch, shows it waiting with how to restart in Railway", async () => {
+    const { dashboard, saved } = app();
     const res = await dashboard.request("/switches/QUOTE_RATINGS", post("off"));
     expect(res.headers.get("location")).toContain("saved=");
     expect(saved.get("QUOTE_RATINGS")).toBe(false);
     const page = await (await dashboard.request("/switches", { headers: auth })).text();
     expect(page).toContain("1 change waiting");
     expect(page).toContain("Ratings goes off");
+    expect(page).toContain("choose <b>Restart</b>");
+    expect(page).not.toContain("/dashboard/switches/restart");
     await dashboard.request("/switches/QUOTE_RATINGS", post("railway"));
     expect(saved.has("QUOTE_RATINGS")).toBe(false);
-    const unticked = await dashboard.request("/switches/restart", { method: "POST", headers: auth, body: new URLSearchParams({}) });
-    expect(unticked.headers.get("location")).toContain("problem=");
-    await dashboard.request("/switches/restart", { method: "POST", headers: auth, body: new URLSearchParams({ sure: "on" }) });
-    expect(restarts()).toBe(1);
   });
 
   it("refuses a switch the settings can't start with, unknown names and other sites", async () => {

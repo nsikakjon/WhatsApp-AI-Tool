@@ -892,23 +892,10 @@ export function createDashboard(deps: DashboardDeps) {
     return c.html(
       renderSwitches(rows, {
         startProblem: sw.startProblem,
-        canRestart: Boolean(sw.restart),
         saved: c.req.query("saved")?.slice(0, 200),
         problem: c.req.query("problem")?.slice(0, 300),
       }),
     );
-  });
-
-  app.post("/switches/restart", async (c) => {
-    const sw = deps.switches;
-    if (!sw?.restart || !fromDashboard(c.req.header("origin"), c.req.header("referer"), c.req.header("host"))) return c.text("Not allowed.", 403);
-    if ((await c.req.parseBody()).sure !== "on") return c.redirect(backToSwitches({ problem: "Tick the box to restart." }), 303);
-    log.info?.("Dashboard: restarting to apply feature switches");
-    sw.restart();
-    return c.html(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="refresh" content="60;url=/dashboard/switches"><title>Restarting</title>
-<style>body{margin:0;font:16px/1.5 system-ui,sans-serif;background:#0c0d0d;color:#f3f4ef}main{max-width:560px;margin:0 auto;padding:48px 16px}a{color:#c6ff1f}</style></head>
-<body><main><h1>Restarting</h1><p>yarnOga is restarting with your switches. This page opens the switches again in a minute. If it says it can't connect, wait a little and <a href="/dashboard/switches">try again</a>.</p></main></body></html>`);
   });
 
   app.post("/switches/:name", async (c) => {
@@ -928,7 +915,7 @@ export function createDashboard(deps: DashboardDeps) {
       if (problem) return c.redirect(backToSwitches({ problem: `${row.sw.label} can't be switched ${value ? "on" : "off"} yet: ${problem}` }), 303);
       await sw.store.save(name, value);
       log.info?.(`Dashboard: feature switch ${name} set to ${value === null ? "Railway's value" : value ? "on" : "off"}`);
-      return c.redirect(backToSwitches({ saved: `${row.sw.label} saved. Restart to apply.` }), 303);
+      return c.redirect(backToSwitches({ saved: `${row.sw.label} saved. Restart in Railway to apply.` }), 303);
     } catch (err) {
       log.error(`Couldn't save feature switch ${name}:`, err);
       return c.redirect(backToSwitches({ problem: "Couldn't save that just now. If migration 0107 hasn't been run yet, run it in Supabase, then try again." }), 303);

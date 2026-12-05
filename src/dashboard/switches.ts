@@ -4,7 +4,7 @@ import { esc, pageShell } from "./page.js";
 
 // The feature switches page at /dashboard/switches: every plain on/off setting
 // that used to need Railway's Variables and a Deploy. Saving stores the switch;
-// the Restart button makes the server pick it up.
+// a restart in Railway makes the server pick it up.
 
 export interface SwitchesDeps {
   store: SwitchStore;
@@ -16,8 +16,6 @@ export interface SwitchesDeps {
   startProblem: string | null;
   /** The problem the settings would have with these switches saved, or null when they load. */
   check(saved: Map<string, boolean>): string | null;
-  /** Stops the server so Railway starts it again with the saved switches. */
-  restart?(): void;
 }
 
 export interface SwitchRow {
@@ -55,7 +53,7 @@ function row(r: SwitchRow): string {
 
 export function renderSwitches(
   rows: SwitchRow[] | "error",
-  options: { startProblem: string | null; canRestart: boolean; saved?: string; problem?: string },
+  options: { startProblem: string | null; saved?: string; problem?: string },
 ): string {
   if (rows === "error") {
     return pageShell({
@@ -70,13 +68,7 @@ export function renderSwitches(
   const restart = waiting.length
     ? `<section id="restart" class="restart"><h2>${waiting.length} change${waiting.length === 1 ? "" : "s"} waiting</h2>
 <p class="intro">${waiting.map((r) => `${esc(r.sw.label)} goes ${r.next ? "on" : "off"}`).join(", ")}. Changes apply when the server restarts.</p>
-${
-  options.canRestart
-    ? `<form method="post" action="/dashboard/switches/restart" class="entry">
-<label class="tick wide"><input type="checkbox" name="sure" required> Restart now. Every number goes quiet for about a minute; WhatsApp holds the messages and they're answered once it's back.</label>
-<button type="submit">Restart to apply</button></form>`
-    : `<p class="intro">Restart the server from Railway to apply them.</p>`
-}</section>`
+<p class="intro">To apply them, open Railway, go to the service's <b>Deployments</b>, click <b>⋮</b> on the top (Active) deployment and choose <b>Restart</b>. It takes about a minute; WhatsApp holds messages meanwhile and they're answered once it's back.</p></section>`
     : "";
   const groups = SWITCH_GROUPS.map((g) => {
     const list = rows.filter((r) => r.sw.group === g);
