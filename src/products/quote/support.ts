@@ -54,6 +54,7 @@ What the assistant does for the business's customers, day and night:
 
 What the owner gets in the yarnOga owner app (on the phone or computer):
 - An inbox of every chat, with staff accounts and roles.
+- A weekly report on WhatsApp every Monday: enquiries, how fast customers got an answer, quotes that became paid orders, money in and who still owes. The owner can also send *report* any time (Pro plan and up).
 - Every order in one place, an order board, and a sales dashboard with a morning summary.
 - Walk-in counter sales with barcodes, and a till that keeps working offline.
 - Pickup screens, and kitchen and bar screens for restaurants and venues.
