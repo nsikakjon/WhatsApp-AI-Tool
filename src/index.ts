@@ -5,6 +5,8 @@ import { serve } from "@hono/node-server";
 import { createClient } from "@supabase/supabase-js";
 import { createApp } from "./app.js";
 import { loadConfig } from "./config.js";
+import { createSupabaseSwitchStore, runningSwitches, startWithSwitches, withSwitches } from "./core/feature-switches.js";
+import { createSupabaseShopStore } from "./dashboard/shops.js";
 import { createSupabaseStore } from "./core/db/store.js";
 import { createSupabaseInboxStore } from "./core/inbox/store.js";
 import { createGroqTranscriber } from "./core/voice/transcribe.js";
@@ -199,7 +201,15 @@ import { createDojahRegistry } from "./compliance/registry.js";
 import type { ComplianceDeps } from "./compliance/index.js";
 import type { Notice } from "./core/product.js";
 
-const config = loadConfig();
+// Feature switches saved on /dashboard/switches go on top of Railway's
+// settings (migration 0107).
+const railwayEnv = { ...process.env };
+const switchStore =
+  railwayEnv.SUPABASE_URL && railwayEnv.SUPABASE_SERVICE_ROLE_KEY
+    ? createSupabaseSwitchStore(createClient(railwayEnv.SUPABASE_URL, railwayEnv.SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false } }))
+    : undefined;
+const started = await startWithSwitches(railwayEnv, switchStore, loadConfig, console);
+const config = started.config;
 
 const supabase = createClient(config.supabase.url, config.supabase.serviceRoleKey, {
   auth: { persistSession: false },
@@ -1819,6 +1829,23 @@ const app = createApp({
           }
         : undefined,
       numberQueue: Boolean(numberQueue && config.quoteSetup),
+      shops: createSupabaseShopStore(supabase),
+      switches: switchStore && {
+        store: switchStore,
+        running: runningSwitches(started.env),
+        railway: (name) => railwayEnv[name],
+        startProblem: started.problem,
+        check: (saved) => {
+          try {
+            loadConfig(withSwitches(railwayEnv, saved));
+            return null;
+          } catch (err) {
+            return err instanceof Error ? err.message : String(err);
+          }
+        },
+        // Railway starts the server again (restartPolicyType ALWAYS in railway.json).
+        restart: () => setTimeout(() => process.exit(0), 500),
+      },
       socials: createSocials({
         meta: config.dashboard.meta && { ...config.dashboard.meta, graphApiVersion: config.whatsapp.graphApiVersion },
         youtube: config.dashboard.youtube,

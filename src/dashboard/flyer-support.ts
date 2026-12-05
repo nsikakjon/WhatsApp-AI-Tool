@@ -110,13 +110,13 @@ const text = (form: Form, name: string) => (typeof form[name] === "string" ? (fo
 const DAY_MS = 86_400_000;
 
 /** The end of a Lagos calendar day, from "2026-12-31". */
-function endOfLagosDay(date: string): Date | null {
+export function endOfLagosDay(date: string): Date | null {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return null;
   const d = new Date(`${date}T23:59:59+01:00`);
   return Number.isNaN(d.getTime()) ? null : d;
 }
 
-function lagosDateInput(date: Date): string {
+export function lagosDateInput(date: Date): string {
   return new Date(date.getTime() + 3_600_000).toISOString().slice(0, 10);
 }
 
@@ -154,7 +154,7 @@ export function parseTrialForm(
   return { plan: trial ? plan.id : TRIAL.plan, until, flyers: (trial ? (group.trialFlyersLeft ?? 0) : 0) + flyers };
 }
 
-function lagosDate(date: Date): string {
+export function lagosDate(date: Date): string {
   return date.toLocaleDateString("en-GB", { timeZone: "Africa/Lagos", day: "numeric", month: "short", year: "numeric" });
 }
 
@@ -190,7 +190,7 @@ export function showNumber(waId: string): string {
   return m ? `+234 ${m[1]} ${m[2]} ${m[3]}` : `+${waId}`;
 }
 
-function notice(n: { saved?: string; problem?: string }): string {
+export function notice(n: { saved?: string; problem?: string }): string {
   if (n.problem) return `<p class="problem" role="alert">${esc(n.problem)}</p>`;
   if (n.saved) return `<p class="saved" role="status">${esc(n.saved)}</p>`;
   return "";
@@ -366,7 +366,7 @@ ${paymentsTable(detail.payments, { groupId: g.id, on: options.refund })}</sectio
   });
 }
 
-const SUPPORT_CSS = `.lead { margin-top:24px; }
+export const SUPPORT_CSS = `.lead { margin-top:24px; }
 .entry.search { grid-template-columns:minmax(0,1fr) auto; align-items:end; }
 .entry.search label.wide { grid-column:auto; }
 .entry.search button[type=submit] { grid-column:auto; }

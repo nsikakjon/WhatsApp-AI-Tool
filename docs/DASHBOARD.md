@@ -403,6 +403,43 @@ It's there whenever the flyer bot runs on the server.
 Needs migration `0102_payment_refunds.sql` for refunds; everything else works
 without it.
 
+## Shops
+
+`/dashboard/shops` (Tools on the Overview tab) finds a quote bot shop by its
+name, the owner's WhatsApp number or the shop's own number. With nothing typed
+it lists the shops on a paid plan. On a shop you can:
+
+- **Change its plan.** Pick the plan and, if it should end, its last day.
+  Leave the date empty for a plan with no end date (a free or partner plan).
+  A plan with a last day gets the usual renewal reminders and goes back to Free
+  after it. If the shop later pays on WhatsApp, that adds on from today.
+- **Switch the 2.5% pay-link fee off** for that shop.
+- **Switch the shop off or on.** A shop whose WhatsApp number isn't connected
+  yet can't be switched on; it switches on by itself when the number connects.
+
+The main number's plan is QUOTE_PLAN on Railway, and a branch is on its main
+shop's plan, so the plan isn't changed for those here. Nothing is sent to the
+shop. No migration or Railway variable is needed.
+
+## Feature switches
+
+`/dashboard/switches` lists every plain on/off setting that used to need
+Railway's Variables (QUOTE_WEEKLY_REPORT, FLYER_GROUP_PAGE and so on), grouped,
+with what each is now. Needs migration 0107 (table `feature_switches`).
+
+- **Switch on / Switch off** saves the switch. A switch saved here wins over
+  Railway's value. **Use Railway's setting** clears it again.
+- Changes apply when the server restarts: the page shows what's waiting, and
+  **Restart to apply** restarts it (about a minute; WhatsApp holds messages
+  and they're answered after). Railway starts it again because
+  `railway.json` uses the restart policy "Always".
+- A switch that would stop the server starting (for example EMAILS_ENABLED
+  without RESEND_API_KEY) is refused with the reason. If saved switches ever
+  fail at start-up anyway, the server starts on Railway's settings alone and
+  the page says why.
+- Keys, numbers and template names stay in Railway. Most features also need
+  their migration run first.
+
 ## Plan editor
 
 A page at `/dashboard/plans` (same password as the dashboard) for changing

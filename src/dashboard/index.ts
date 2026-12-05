@@ -23,6 +23,8 @@ import { lagosDays, type StatsSource } from "./stats.js";
 import { parseProgress, parseVisitForm, pickDay, renderTally, summariseTally, TALLY_VIEWS, type TallyStore } from "./tally.js";
 import type { WebsiteStatsSource } from "./visits.js";
 import { createDesignConsole } from "./designs.js";
+import { parseShopChanges, renderShop, renderShopSearch, type ShopStore } from "./shops.js";
+import { renderSwitches, switchRows, type SwitchesDeps } from "./switches.js";
 import type { DesignStore } from "../products/flyer/designs-store.js";
 import type { ServicePause } from "../core/service-pause.js";
 import { exchangeTikTokCode, tiktokAuthorizeUrl, type TikTokApp } from "./tiktok.js";
@@ -59,6 +61,10 @@ export interface DashboardDeps {
   plans?: PlanEditorStore;
   /** Flyer bot tech support at /dashboard/flyers: look up groups, change plans, resend flyers, refund. */
   flyers?: FlyerSupport;
+  /** Quote bot shops at /dashboard/shops: find a shop, change its plan, fee and on/off. */
+  shops?: ShopStore;
+  /** Feature switches at /dashboard/switches (migration 0107). */
+  switches?: SwitchesDeps;
   /** Adds a link to the "Numbers to connect" queue on /quote-setup (QUOTE_NUMBER_QUEUE). */
   numberQueue?: boolean;
   /** Flyer designs made in the design console at /dashboard/designs (runs with the flyer bot). */
@@ -144,6 +150,8 @@ export function createDashboard(deps: DashboardDeps) {
           tallySheet: Boolean(deps.tally),
           partners: Boolean(deps.partners),
           flyerSupport: Boolean(deps.flyers),
+          shops: Boolean(deps.shops),
+          switches: Boolean(deps.switches),
           serviceSwitch,
         }),
       );
@@ -813,6 +821,118 @@ export function createDashboard(deps: DashboardDeps) {
     }
     log.info?.(`Dashboard: refunded flyer payment ${reference}`);
     return c.redirect(backToGroup(id, { saved: "Refund sent to Paystack. The money usually reaches the customer within a few working days." }, "payments"), 303);
+  });
+
+  // Quote bot shops: find one, then change its plan, pay-link fee and on/off.
+  const backToShop = (id: string, n: { saved?: string; problem?: string }) =>
+    `/dashboard/shops/${encodeURIComponent(id)}?${n.problem ? `problem=${encodeURIComponent(n.problem)}` : `saved=${encodeURIComponent(n.saved ?? "")}`}#plan`;
+
+  app.get("/shops", async (c) => {
+    if (!deps.shops) return c.notFound();
+    c.header("Cache-Control", "no-store");
+    const store = deps.shops;
+    const query = (c.req.query("q") ?? "").trim().slice(0, 80);
+    try {
+      const [found, plans] = await Promise.all([query ? store.search(query) : store.paying(), store.plans()]);
+      return c.html(renderShopSearch(query, found, plans, clock(), c.req.query("problem")?.slice(0, 200)));
+    } catch (err) {
+      log.error("Shop search failed:", err);
+      return c.html(renderShopSearch(query, "error", [], clock()));
+    }
+  });
+
+  app.get("/shops/:id", async (c) => {
+    if (!deps.shops) return c.notFound();
+    c.header("Cache-Control", "no-store");
+    try {
+      const [shop, plans] = await Promise.all([deps.shops.shop(c.req.param("id")), deps.shops.plans()]);
+      if (!shop) return c.redirect(`/dashboard/shops?problem=${encodeURIComponent("That shop doesn't exist any more.")}`, 303);
+      return c.html(renderShop(shop, plans, clock(), { saved: c.req.query("saved")?.slice(0, 200), problem: c.req.query("problem")?.slice(0, 200) }));
+    } catch (err) {
+      log.error("Shop failed to load:", err);
+      return c.text("Couldn't read this shop from the database just now. Please refresh in a minute.", 500);
+    }
+  });
+
+  app.post("/shops/:id", async (c) => {
+    if (!deps.shops || !fromDashboard(c.req.header("origin"), c.req.header("referer"), c.req.header("host"))) return c.text("Not allowed.", 403);
+    const id = c.req.param("id");
+    const form = await c.req.parseBody();
+    try {
+      const [shop, plans] = await Promise.all([deps.shops.shop(id), deps.shops.plans()]);
+      if (!shop) return c.redirect("/dashboard/shops", 303);
+      const changes = parseShopChanges(form, plans, shop, clock());
+      if ("problem" in changes) return c.redirect(backToShop(id, changes), 303);
+      await deps.shops.save(id, changes);
+      log.info?.(
+        `Dashboard: shop "${shop.name}" saved${changes.plan ? ` on ${changes.plan.code} until ${changes.plan.until?.toISOString() ?? "no end date"}` : ""}, fee ${changes.noFee ? "off" : "on"}, ${changes.active ? "on" : "off"}`,
+      );
+      return c.redirect(backToShop(id, { saved: "Saved." }), 303);
+    } catch (err) {
+      log.error("Couldn't save a shop:", err);
+      return c.redirect(backToShop(id, { problem: "Couldn't save that just now. Please try again." }), 303);
+    }
+  });
+
+  // Feature switches: saved here, applied when the server restarts.
+  const backToSwitches = (n: { saved?: string; problem?: string }) =>
+    `/dashboard/switches?${n.problem ? `problem=${encodeURIComponent(n.problem)}` : `saved=${encodeURIComponent(n.saved ?? "")}`}`;
+
+  app.get("/switches", async (c) => {
+    const sw = deps.switches;
+    if (!sw) return c.notFound();
+    c.header("Cache-Control", "no-store");
+    const rows = await sw.store.saved().then(
+      (saved) => switchRows(sw, saved),
+      (err) => {
+        log.error("Feature switches failed to load:", err);
+        return "error" as const;
+      },
+    );
+    return c.html(
+      renderSwitches(rows, {
+        startProblem: sw.startProblem,
+        canRestart: Boolean(sw.restart),
+        saved: c.req.query("saved")?.slice(0, 200),
+        problem: c.req.query("problem")?.slice(0, 300),
+      }),
+    );
+  });
+
+  app.post("/switches/restart", async (c) => {
+    const sw = deps.switches;
+    if (!sw?.restart || !fromDashboard(c.req.header("origin"), c.req.header("referer"), c.req.header("host"))) return c.text("Not allowed.", 403);
+    if ((await c.req.parseBody()).sure !== "on") return c.redirect(backToSwitches({ problem: "Tick the box to restart." }), 303);
+    log.info?.("Dashboard: restarting to apply feature switches");
+    sw.restart();
+    return c.html(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="refresh" content="60;url=/dashboard/switches"><title>Restarting</title>
+<style>body{margin:0;font:16px/1.5 system-ui,sans-serif;background:#0c0d0d;color:#f3f4ef}main{max-width:560px;margin:0 auto;padding:48px 16px}a{color:#c6ff1f}</style></head>
+<body><main><h1>Restarting</h1><p>yarnOga is restarting with your switches. This page opens the switches again in a minute. If it says it can't connect, wait a little and <a href="/dashboard/switches">try again</a>.</p></main></body></html>`);
+  });
+
+  app.post("/switches/:name", async (c) => {
+    const sw = deps.switches;
+    if (!sw || !fromDashboard(c.req.header("origin"), c.req.header("referer"), c.req.header("host"))) return c.text("Not allowed.", 403);
+    const name = c.req.param("name");
+    const to = (await c.req.parseBody()).to;
+    const value = to === "on" ? true : to === "off" ? false : to === "railway" ? null : undefined;
+    const row = switchRows(sw, new Map()).find((r) => r.sw.name === name);
+    if (!row || value === undefined) return c.redirect(backToSwitches({ problem: "That switch doesn't exist." }), 303);
+    try {
+      const saved = await sw.store.saved();
+      const next = new Map(saved);
+      if (value === null) next.delete(name);
+      else next.set(name, value);
+      const problem = sw.check(next);
+      if (problem) return c.redirect(backToSwitches({ problem: `${row.sw.label} can't be switched ${value ? "on" : "off"} yet: ${problem}` }), 303);
+      await sw.store.save(name, value);
+      log.info?.(`Dashboard: feature switch ${name} set to ${value === null ? "Railway's value" : value ? "on" : "off"}`);
+      return c.redirect(backToSwitches({ saved: `${row.sw.label} saved. Restart to apply.` }), 303);
+    } catch (err) {
+      log.error(`Couldn't save feature switch ${name}:`, err);
+      return c.redirect(backToSwitches({ problem: "Couldn't save that just now. If migration 0107 hasn't been run yet, run it in Supabase, then try again." }), 303);
+    }
   });
 
   // Connecting TikTok: send the owner to TikTok to allow access, then show the
