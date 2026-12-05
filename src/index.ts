@@ -1843,8 +1843,6 @@ const app = createApp({
             return err instanceof Error ? err.message : String(err);
           }
         },
-        // Railway starts the server again (restartPolicyType ALWAYS in railway.json).
-        restart: () => setTimeout(() => process.exit(0), 500),
       },
       socials: createSocials({
         meta: config.dashboard.meta && { ...config.dashboard.meta, graphApiVersion: config.whatsapp.graphApiVersion },
