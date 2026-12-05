@@ -148,7 +148,7 @@ export interface QuoteProductOptions {
   /** The public shop page (shop.ts): "shop" sends its link, "shop link <name>" changes it. */
   shop?: { ownerCommand(msg: IncomingMessage): Promise<string | null> };
   /** The yarnOga shop directory (directory.ts): "list me" and "unlist". */
-  directory?: { ownerCommand(msg: IncomingMessage): Promise<Reply | null>; offerOnce(): Promise<string | null> };
+  directory?: { ownerCommand(msg: IncomingMessage): Promise<Reply | null>; offerOnce(): Promise<string | null>; link?: string };
   /** The business's discount codes for its customers (discounts.ts). Without it, codes aren't read. */
   discounts?: DiscountStore;
   /** The owner's "referral" reply: their referral code and how often it's been used (referrals.ts). */
@@ -216,7 +216,8 @@ export function createQuoteProduct(opts: QuoteProductOptions): QuoteProduct {
   const money = (minor: number) => formatMoney(minor, opts.currency ?? "NGN");
   const credit = async (t: QuoteTexts) => {
     const line = opts.plan ? await opts.plan.credit() : null;
-    return line === CREDIT_LINE ? t.poweredBy() : line;
+    // On the Free plan, quotes and order confirmations point customers who run a business to the directory.
+    return line === CREDIT_LINE ? t.poweredBy(opts.directory?.link) : line;
   };
 
   const product: QuoteProduct = {

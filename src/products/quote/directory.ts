@@ -69,6 +69,8 @@ export interface DirectoryEntry {
   hours: OpeningHours | null;
   accent: string | null;
   listedAt: Date | null;
+  /** Business of the week until this time (picked on the dashboard), or null. */
+  featuredUntil: Date | null;
 }
 
 /**
@@ -173,6 +175,8 @@ export function createDirectoryOwner(opts: {
   };
 
   return {
+    /** The directory's address, for the "Get a free shop page" line on Free plan quotes. */
+    link: opts.directoryLink,
     /**
      * One line inviting an owner who isn't listed onto the directory, added to
      * the first reply the owner gets from their bot. Once per business, ever.
@@ -307,6 +311,7 @@ export function createSupabaseDirectory(db: SupabaseClient): DirectoryStore {
         hours: cleanHours(r.opening_hours),
         accent: typeof r.shop_accent === "string" ? r.shop_accent : null,
         listedAt: r.directory_listed_at ? new Date(String(r.directory_listed_at)) : null,
+        featuredUntil: r.directory_featured_until ? new Date(String(r.directory_featured_until)) : null,
       }));
     },
   };

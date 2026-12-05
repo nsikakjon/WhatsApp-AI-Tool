@@ -663,7 +663,7 @@ describe("safeMessage", () => {
 });
 
 describe("quote product on a plan", () => {
-  function onPlan(check: Awaited<ReturnType<PlanGate["checkOrder"]>>, credit: string | null = null) {
+  function onPlan(check: Awaited<ReturnType<PlanGate["checkOrder"]>>, credit: string | null = null, directoryLink?: string) {
     const mem = memoryOrders();
     let intent: Understanding = { intent: "quote", items: [{ variantId: "v-flyer", quantity: 100 }], message: null };
     const product = createQuoteProduct({
@@ -675,6 +675,7 @@ describe("quote product on a plan", () => {
       ai: { understand: async () => intent },
       renderDocument: fakeDocuments().render,
       plan: { credit: async () => credit, checkOrder: async () => check, summary: async () => "Your plan: *Free*" },
+      ...(directoryLink ? { directory: { ownerCommand: async () => null, offerOnce: async () => null, link: directoryLink } } : {}),
       log: { error() {} },
     });
     const say = (body: string, next: Understanding) => {
@@ -690,6 +691,11 @@ describe("quote product on a plan", () => {
     const { say } = onPlan({ allowed: true, warning: null }, "_Powered by yarnOga · yarnoga.com_");
     expect((await say("100 flyers", quote))?.text).toMatch(/Reply YES.*\n\n_Powered by yarnOga · yarnoga\.com_$/s);
     expect((await say("yes", confirm))?.text).toContain("Powered by yarnOga");
+  });
+
+  it("offers customers who run a business a free shop page when the directory is on", async () => {
+    const { say } = onPlan({ allowed: true, warning: null }, "_Powered by yarnOga · yarnoga.com_", "https://yarnoga.com/shops");
+    expect((await say("100 flyers", quote))?.text).toMatch(/\n\n_Powered by yarnOga · Run a business too\? Get a free shop page: https:\/\/yarnoga\.com\/shops_$/);
   });
 
   it("warns the owner on the last few free orders", async () => {
