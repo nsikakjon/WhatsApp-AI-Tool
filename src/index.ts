@@ -2081,6 +2081,7 @@ const app = createApp({
       }
     : undefined,
   shop: shopConfig && shopSlugs ? { slugs: shopSlugs, business: shopBusiness, publicUrl: shopConfig.publicUrl, linkBase: shopConfig.linkBase } : undefined,
+  directory: directory && directoryConfig ? { entries: () => directory.entries(), link: directoryConfig.link, listLink: () => null } : undefined,
   screenShield: config.screenShield,
   processed: config.processedCounterMinKobo
     ? { totalKobo: createSupabaseProcessedTotal(supabase), minKobo: config.processedCounterMinKobo }

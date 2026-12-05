@@ -20,6 +20,19 @@ consent). The page never shows a phone number or email.
 - yarnOga can hide a listing from the dashboard (spam, a fake business, a
   complaint). Hiding doesn't change the owner's own choice.
 
+## The page
+
+- **/shops**: every business on the directory, newest first, with a search
+  box and chips for what they sell and where they are.
+- A page for each category and place, for Google: `/shops/printing-in-lekki`
+  ("Printing and signs in Lekki"), `/shops/food`, `/shops/in-uyo`. A place
+  is an area or a city the owners typed. Pages with nobody on them aren't
+  shown to Google.
+- **/shops/sitemap.xml** lists every page that has a business on it. Add it in
+  Google Search Console (Sitemaps) once the forwarding below is on.
+
+The list refreshes every minute.
+
 ## Categories
 
 Printing and signs, Food and drinks, Fashion and tailoring, Beauty, hair and
@@ -35,5 +48,18 @@ building, Services, Other. They're fixed in `src/products/quote/directory.ts`
    on /dashboard/switches (or add `QUOTE_DIRECTORY` = `true` on Railway) and
    Deploy.
 
-Until both are done nothing changes: "list me" is answered like any other
+3. On Hostinger, add the forwarding so **yarnoga.com/shops** opens the page
+   (same place as the short shop links, docs/SHOP.md): in `public_html/.htaccess`,
+   under the `/s/` line, add
+
+   ```
+   # The shop directory: yarnoga.com/shops and its pages open on the app.
+   RewriteRule ^shops(/.*)?$ https://app.yarnoga.com/shops$1 [R=301,L]
+   ```
+
+   Open `https://yarnoga.com/shops` on your phone to check.
+4. Only then, on Railway, add `DIRECTORY_LINK=https://yarnoga.com/shops`, so
+   the links the bot and owner app give out use it.
+
+Until steps 1 and 2 are done nothing changes: "list me" is answered like any other
 message and the owner app doesn't show the directory box.

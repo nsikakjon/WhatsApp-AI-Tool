@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { IncomingMessage } from "../../core/whatsapp/types.js";
-import { createDirectoryOwner, looksLikePlace, parsePlace, pickedCategory, type DirectoryStore, type Listing } from "./directory.js";
+import { createDirectoryOwner, looksLikePlace, parsePlace, pickedCategory, showable, type DirectoryStore, type Listing } from "./directory.js";
 
 const BIZ = "00000000-0000-0000-0000-0000000000a1";
 const msg = (text: string): IncomingMessage => ({ waMessageId: `w-${text}`, from: "2348099990000", type: "text", text, timestamp: new Date() }) as IncomingMessage;
@@ -15,6 +15,9 @@ function memoryDirectory(start: Partial<Listing> | null = {}): DirectoryStore & 
     async save(_id: string, change: Partial<Listing>) {
       store.saves++;
       store.row = { ...store.row!, ...change };
+    },
+    async entries() {
+      return [];
     },
   };
   return store;
@@ -145,5 +148,25 @@ describe("list me and unlist", () => {
     const bot = owner(memoryDirectory());
     expect(await bot.ownerCommand(msg("shopping list"))).toBeNull();
     expect(await bot.ownerCommand(msg("Lekki, Lagos"))).toBeNull();
+  });
+});
+
+describe("showable", () => {
+  const row = { directory_listed: true, directory_hidden: false, shop_slug: "adas-prints", whatsapp_number: "2348011112222", directory_category: "printing", directory_city: "Lagos", active: true, phone_number_id: "123" };
+
+  it("shows a listed, complete business", () => {
+    expect(showable(row)).toBe(true);
+  });
+
+  it("keeps out hidden, unlisted, half-filled and switched-off businesses", () => {
+    expect(showable({ ...row, directory_hidden: true })).toBe(false);
+    expect(showable({ ...row, directory_listed: false })).toBe(false);
+    expect(showable({ ...row, directory_city: " " })).toBe(false);
+    expect(showable({ ...row, whatsapp_number: null })).toBe(false);
+    expect(showable({ ...row, active: false })).toBe(false);
+  });
+
+  it("shows a business that has never had its own number connected, which customers reach on the owner's phone", () => {
+    expect(showable({ ...row, active: false, phone_number_id: null })).toBe(true);
   });
 });

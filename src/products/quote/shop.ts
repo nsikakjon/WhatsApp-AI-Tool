@@ -15,6 +15,7 @@ import { activeSale, saleTiers, type Sale } from "./sale.js";
 import { pickWidth, previewCard, resized } from "./shop-images.js";
 import { backInStockAsk } from "./stock-alerts.js";
 import { buyRef } from "./buy-now.js";
+import { showable } from "./directory.js";
 
 // Each business's public shop page (QUOTE_SHOP, migration 0059), for an
 // Instagram bio, a WhatsApp status or a flyer: <PUBLIC_URL>/shop/<name>, shared
@@ -404,7 +405,7 @@ export function popularProducts(products: ShopProduct[], orders: string[][]): Se
 export const ratingCount = (r: Ratings) => r.great + r.ok + r.bad;
 export const ratingAverage = (r: Ratings) => (r.great * STARS.great + r.ok * STARS.ok + r.bad * STARS.bad) / ratingCount(r);
 
-const BG = "#0a0d0b";
+export const BG = "#0a0d0b";
 const LIME = { accent: "#c6ff1f", ink: "#121400", hi: "#2ee5a0", shadow: "#2ee5a0" };
 
 /**
@@ -1258,9 +1259,11 @@ export function createSupabaseSlugs(db: SupabaseClient): SlugStore {
       return (data?.shop_slug as string | null) ?? null;
     },
     async bySlug(slug) {
-      const { data, error } = await db.from("quote_businesses").select("id, active").eq("shop_slug", slug).maybeSingle();
+      // Every column, so a business on the directory (migration 0108) that has
+      // never had its own number connected shows too: customers message the owner's phone.
+      const { data, error } = await db.from("quote_businesses").select("*").eq("shop_slug", slug).maybeSingle();
       if (error) throw new Error(`shop lookup failed: ${error.message}`);
-      return data && data.active ? (data.id as string) : null;
+      return data && (data.active || showable(data)) ? (data.id as string) : null;
     },
     async setSlug(businessId, slug) {
       const { error } = await db.from("quote_businesses").update({ shop_slug: slug }).eq("id", businessId);

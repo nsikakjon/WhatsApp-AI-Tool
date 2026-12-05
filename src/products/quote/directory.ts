@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Reply } from "../../core/product.js";
 import type { IncomingMessage } from "../../core/whatsapp/types.js";
+import { cleanHours, type OpeningHours } from "./about.js";
 
 // The yarnOga shop directory (QUOTE_DIRECTORY, migration 0108): a public page
 // at yarnoga.com/shops listing businesses that use yarnOga, each card opening
@@ -47,6 +48,44 @@ export interface DirectoryStore {
   /** Null until migration 0108 is run. */
   get(businessId: string): Promise<Listing | null>;
   save(businessId: string, change: Partial<Pick<Listing, "listed" | "category" | "area" | "city">>): Promise<void>;
+  /** Every business on the directory now, newest first. */
+  entries(): Promise<DirectoryEntry[]>;
+}
+
+/** One card on the directory. */
+export interface DirectoryEntry {
+  id: string;
+  name: string;
+  /** The shop page's name, as in /shop/<slug>. */
+  slug: string;
+  /** What the business does, from Settings. */
+  tagline: string | null;
+  category: CategoryId;
+  area: string | null;
+  city: string;
+  hasCover: boolean;
+  hours: OpeningHours | null;
+  accent: string | null;
+  listedAt: Date | null;
+}
+
+/**
+ * Whether a business row may show on the directory and its shop page: listed,
+ * not hidden, with a shop name, a number customers message, a category and a
+ * city. A business switched off by yarnOga stays off, except one that has
+ * never had its own WhatsApp number connected (it answers on the owner's phone).
+ */
+export function showable(r: Record<string, unknown>): boolean {
+  return Boolean(
+    r.directory_listed &&
+      !r.directory_hidden &&
+      r.shop_slug &&
+      r.whatsapp_number &&
+      isCategory(r.directory_category) &&
+      typeof r.directory_city === "string" &&
+      r.directory_city.trim() &&
+      (r.active || !r.phone_number_id),
+  );
 }
 
 /** A listing is ready once it has a category and at least a city. */
@@ -225,6 +264,29 @@ export function createSupabaseDirectory(db: SupabaseClient): DirectoryStore {
       }
       const { error } = await db.from("quote_businesses").update(row).eq("id", businessId);
       if (error) throw new Error(`saving the directory listing failed: ${error.message}`);
+    },
+    async entries() {
+      const { data, error } = await db
+        .from("quote_businesses")
+        .select("*")
+        .eq("directory_listed", true)
+        .eq("directory_hidden", false)
+        .order("directory_listed_at", { ascending: false })
+        .limit(2000);
+      if (error) throw new Error(`reading the directory failed: ${error.message}`);
+      return ((data ?? []) as Array<Record<string, unknown>>).filter(showable).map((r) => ({
+        id: String(r.id),
+        name: String(r.name),
+        slug: String(r.shop_slug),
+        tagline: typeof r.description === "string" && r.description.trim() ? r.description.trim() : null,
+        category: r.directory_category as CategoryId,
+        area: typeof r.directory_area === "string" && r.directory_area.trim() ? r.directory_area.trim() : null,
+        city: String(r.directory_city).trim(),
+        hasCover: Boolean(r.shop_cover_path),
+        hours: cleanHours(r.opening_hours),
+        accent: typeof r.shop_accent === "string" ? r.shop_accent : null,
+        listedAt: r.directory_listed_at ? new Date(String(r.directory_listed_at)) : null,
+      }));
     },
   };
 }
