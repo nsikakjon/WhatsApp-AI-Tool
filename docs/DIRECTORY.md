@@ -62,8 +62,9 @@ consent). The page never shows a phone number or email.
   ("Printing and signs in Lekki"), `/shops/food`, `/shops/in-uyo`. A place
   is an area or a city the owners typed. Pages with nobody on them aren't
   shown to Google.
-- **/shops/sitemap.xml** lists every page that has a business on it. Add it in
-  Google Search Console (Sitemaps) once the forwarding below is on.
+- **/shops/sitemap.xml** lists every page that has a business on it. The
+  website's robots.txt points Google at it. Pages tell Google their real
+  address is app.yarnoga.com/shops/..., since yarnoga.com/shops forwards there.
 
 The list refreshes every minute.
 
@@ -93,6 +94,10 @@ building, Services, Other. They're fixed in `src/products/quote/directory.ts`
    Open `https://yarnoga.com/shops` on your phone to check.
 4. Only then, on Railway, add `DIRECTORY_LINK=https://yarnoga.com/shops`, so
    the links the bot and owner app give out use it.
+
+5. Upload the website (the `site` folder) to Hostinger as usual: it adds
+   **Shops** to the menu, a "List my business free" section on the Small
+   business page, and the directory to the privacy page and terms.
 
 Until steps 1 and 2 are done nothing changes: "list me" is answered like any other
 message and the owner app doesn't show the directory box.

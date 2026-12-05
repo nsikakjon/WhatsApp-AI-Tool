@@ -2121,7 +2121,7 @@ const app = createApp({
           freeShopLink: directory ? () => listMyBusinessLink("shop page") : undefined,
         }
       : undefined,
-  directory: directory && directoryConfig ? { entries: () => directory.entries(), link: directoryConfig.link, listLink: listMyBusinessLink } : undefined,
+  directory: directory && directoryConfig ? { entries: () => directory.entries(), link: directoryConfig.link, canonical: `${shopConfig!.publicUrl}/shops`, listLink: listMyBusinessLink } : undefined,
   screenShield: config.screenShield,
   processed: config.processedCounterMinKobo
     ? { totalKobo: createSupabaseProcessedTotal(supabase), minKobo: config.processedCounterMinKobo }

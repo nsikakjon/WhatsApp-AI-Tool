@@ -3,3 +3,5 @@ Allow: /
 Disallow: /wp-admin/
 
 Sitemap: https://yarnoga.com/sitemap.xml
+
+Sitemap: https://app.yarnoga.com/shops/sitemap.xml

@@ -28,6 +28,7 @@ function app(entries = ENTRIES) {
   return createDirectoryPage({
     entries: async () => entries,
     link: "https://yarnoga.com/shops",
+    canonical: "https://app.yarnoga.com/shops",
     listLink: (source) => `https://wa.me/2347048971600?text=${encodeURIComponent(`List my business ${source}`)}`,
     now: () => new Date("2026-12-07T11:00:00Z"),
     log: { error: () => undefined },
@@ -80,7 +81,7 @@ describe("the directory page", () => {
     expect(page).toContain("<title>Food and drinks in Lekki | yarnOga shops</title>");
     expect(page).toContain("Lekki Bites");
     expect(page).not.toContain("Mama Put Kitchen");
-    expect(page).toContain('<link rel="canonical" href="https://yarnoga.com/shops/food-in-lekki">');
+    expect(page).toContain('<link rel="canonical" href="https://app.yarnoga.com/shops/food-in-lekki">');
   });
 
   it("keeps empty pages out of Google, and sends unknown ones to the main list", async () => {
@@ -93,14 +94,14 @@ describe("the directory page", () => {
 
   it("lists every page with a business in the sitemap", async () => {
     const xml = await (await app().request("/shops/sitemap.xml")).text();
-    expect(xml).toContain("<loc>https://yarnoga.com/shops</loc>");
-    expect(xml).toContain("<loc>https://yarnoga.com/shops/printing-in-lekki</loc>");
-    expect(xml).toContain("<loc>https://yarnoga.com/shops/in-uyo</loc>");
+    expect(xml).toContain("<loc>https://app.yarnoga.com/shops</loc>");
+    expect(xml).toContain("<loc>https://app.yarnoga.com/shops/printing-in-lekki</loc>");
+    expect(xml).toContain("<loc>https://app.yarnoga.com/shops/in-uyo</loc>");
     expect(xml).not.toContain("beauty-in-lekki");
   });
 
   it("says sorry rather than breaking when the list can't load", async () => {
-    const broken = createDirectoryPage({ entries: async () => Promise.reject(new Error("down")), link: "https://yarnoga.com/shops", listLink: () => null, log: { error: () => undefined } });
+    const broken = createDirectoryPage({ entries: async () => Promise.reject(new Error("down")), link: "https://yarnoga.com/shops", canonical: "https://app.yarnoga.com/shops", listLink: () => null, log: { error: () => undefined } });
     const res = await broken.request("/shops");
     expect(res.status).toBe(503);
   });

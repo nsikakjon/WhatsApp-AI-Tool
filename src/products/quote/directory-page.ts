@@ -23,6 +23,11 @@ export interface DirectoryPageDeps {
   entries(): Promise<DirectoryEntry[]>;
   /** The directory's address people see, e.g. https://yarnoga.com/shops. */
   link: string;
+  /**
+   * Where the page really lives, <PUBLIC_URL>/shops: what Google is told in
+   * canonical links and the sitemap, since yarnoga.com/shops forwards here.
+   */
+  canonical: string;
   /** "List your business free": the WhatsApp chat that lists a new business, or null when that's off. */
   listLink(source: string): string | null;
   now?: () => Date;
@@ -91,7 +96,8 @@ export function createDirectoryPage(deps: DirectoryPageDeps) {
   const app = new Hono();
   const now = deps.now ?? (() => new Date());
   const log = deps.log ?? console;
-  const base = deps.link.replace(/\/+$/, "");
+  const base = deps.canonical.replace(/\/+$/, "");
+  const appBase = base.replace(/\/shops$/, "");
   let cache: { at: number; entries: DirectoryEntry[] } | null = null;
 
   async function entries(): Promise<DirectoryEntry[]> {
@@ -168,7 +174,7 @@ export function createDirectoryPage(deps: DirectoryPageDeps) {
         item: {
           "@type": "LocalBusiness",
           name: e.name,
-          url: `${base.replace(/\/shops$/, "")}/s/${e.slug}`,
+          url: `${appBase}/shop/${e.slug}`,
           address: { "@type": "PostalAddress", addressLocality: e.city, ...(e.area ? { streetAddress: e.area } : {}), addressCountry: "NG" },
         },
       })),
